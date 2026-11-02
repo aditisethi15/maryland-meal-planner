@@ -1,0 +1,100 @@
+default:
+  tags:
+    - anwar               # must match the tag set on the runner
+  image: node:20
+
+stages:
+  - lint
+  - test
+  - build
+  - secret-detection
+
+# One pipeline per merge request, plus one on main after merging.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+variables:
+  SECRET_DETECTION_ENABLED: 'true'
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+include:
+  - template: Security/SAST.gitlab-ci.yml
+  - template: Security/Secret-Detection.gitlab-ci.yml
+
+.backend:
+  image: python:3.12-slim
+  cache:
+    key:
+      files: [backend/requirements-dev.txt]
+    paths: [.cache/pip]
+  before_script:
+    - cd backend
+    - pip install --quiet -r requirements-dev.txt
+
+.frontend:
+  image: node:20
+  cache:
+    key:
+      files: [frontend/package-lock.json]
+    paths: [frontend/node_modules]
+  before_script:
+    - cd frontend
+    - npm ci
+
+# ── Lint ──────────────────────────────────────────────────────────────────────
+
+backend-lint:
+  stage: lint
+  image: python:3.12-slim
+  script:
+    # Pinned so a new ruff release with new rules can't suddenly fail every MR
+    - pip install --quiet "ruff==0.17.3"
+    - ruff check backend/
+
+frontend-typecheck:
+  extends: .frontend
+  stage: lint
+  script:
+    - npx tsc -b
+
+# ── Tests ─────────────────────────────────────────────────────────────────────
+
+backend-test:
+  extends: .backend
+  stage: test
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+  variables:
+    POSTGRES_USER: mealplanner
+    POSTGRES_PASSWORD: mealplanner
+    POSTGRES_DB: mealplanner
+    TEST_DATABASE_URL: postgresql+psycopg://mealplanner:mealplanner@postgres:5432/mealplanner_test
+    REQUIRE_DB: "1"
+  script:
+    # Unit, agent-loop (scripted fake LLM, no API key needed) and API + database tests
+    - pytest -v
+
+frontend-test:
+  extends: .frontend
+  stage: test
+  script:
+    - npm test
+
+# ── Build ─────────────────────────────────────────────────────────────────────
+
+frontend-build:
+  extends: .frontend
+  stage: build
+  script:
+    - npm run build
+
+# ── Security scans (GitLab templates) ─────────────────────────────────────────
+
+sast:
+  stage: test
+
+secret_detection:
+  stage: secret-detection
