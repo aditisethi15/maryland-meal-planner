@@ -17,10 +17,10 @@ The full path **UI → FastAPI → PostgreSQL → LLM agent (tool calls into Pos
 | **Scraper** | Done. `python -m app.scraper <date>` scrapes `nutrition.umd.edu` for all 3 halls: the menu page per hall (meals → stations → items, with dietary icons) and each item's nutrition label (serving size, calories, macros, allergen line, ingredients). The 2026-10-27 snapshot has **599 unique items and 1,635 menu entries**, and every label was fetched. |
 | **Database** | Done. PostgreSQL 16 with an Alembic migration. 13 tables (schema below). The seed script loads reference data, a demo user, and every snapshot in `backend/data/snapshots/`, and is idempotent. |
 | **Backend API** | Done for the slice. FastAPI endpoints for halls, menus (filterable by dietary tag), profile and restrictions, and plans (create, list, get). |
-| **Agent** | Done. Manual tool-use loop on the Anthropic API (`claude-opus-5-5`, configurable). Four tools, structured plan output, verify-and-retry. |
+| **Agent** | Done. Manual tool-calling loop on the NRP gateway's OpenAI-compatible API (`gpt-oss`, configurable; Anthropic is also supported through `LLM_PROVIDER`). Four tools, structured plan output, verify-and-retry. |
 | **Verifier** | Done. `check_plan` is plain Python that recomputes totals from the database and checks 17 kinds of violation (table below). |
 | **Frontend** | Done for the slice. React + TypeScript (Vite) with four views: Plan, Menus, History, Profile. Includes loading, error, and "closest plan" (partial result) states. |
-| **Tests** | 29 backend tests (unit, agent loop, API + database) and 2 frontend component tests, all passing. |
+| **Tests** | 38 backend tests (unit, agent loop, LLM client, API + database) and 2 frontend component tests, all passing. |
 | **Not started** | Auth (a fixed demo user for now), meal logging, favorites, progress tracking, history Q&A, CI, deployment, daily scrape scheduling. See Next steps. |
 
 ## Prototype workflow
@@ -30,7 +30,7 @@ sequenceDiagram
     participant UI as React UI
     participant API as FastAPI
     participant DB as PostgreSQL
-    participant LLM as Claude (agent)
+    participant LLM as LLM on NRP gateway (agent)
     participant V as check_plan (plain code)
 
     UI->>API: POST /api/plans {date, scope, request}
@@ -53,7 +53,7 @@ Step by step:
 
 1. **Input.** The student picks a date and either "whole day" or one meal, and optionally types preferences. Targets and restrictions come from their saved profile, not from the text box.
 2. **Context.** The backend loads that day's menu for the requested meals, plus the student's targets and restrictions, into a `PlanContext`.
-3. **Agent loop.** Claude gets the rules in the system prompt. The first user message holds the profile and the student's text, wrapped in `<user_request>` tags. It calls tools:
+3. **Agent loop.** The model gets the rules in the system prompt. The first user message holds the profile and the student's text, wrapped in `<user_request>` tags. It calls tools:
    - `search_menu(meal, hall_id, query, station, compatible_only, sort, limit)`: SQL over `menu_entries ⨝ menu_items ⨝ nutrition` for the plan date. It filters out items that break the student's restrictions or have missing or implausible nutrition, using the same rules as the verifier. A hall serves about 390–720 entries a day, too many to put in the prompt.
    - `get_nutrition(rec_nums)`: exact facts, allergens and ingredients from the database.
    - `check_plan(plan)`: a dry run of the verifier, so the model can see real totals instead of adding numbers itself.
@@ -105,7 +105,7 @@ Single-meal plans are held to that meal's share of the daily target (Breakfast 2
 
 ![Profile view](docs/screenshots/profile.png)
 
-<!-- TODO before submitting: run one real plan with ANTHROPIC_API_KEY set, screenshot the result
+<!-- TODO before submitting: run one real plan with NRP_API_KEY set, screenshot the result
      (ideally one where "How this plan was built" shows a rejected first attempt), save it as
      docs/screenshots/plan-result.png, and embed it here. -->
 
@@ -160,6 +160,7 @@ Interactive docs are at `http://localhost:8000/docs`.
 |---|---|
 | `test_checker.py` (14) | Allergens from the label **or** icon, unknown allergens, invented or off-menu items, wrong hall or meal, diet rules, calorie band and protein floor, single-meal target scaling, servings, incomplete or implausible nutrition, best-plan scoring |
 | `test_planner.py` (6) | The agent loop with a scripted fake LLM: rejected plans go back with violations and get fixed; give up after N submissions and keep the closest plan; nudge then fail a model that never submits; malformed submissions; injection-fence escaping; refusals |
+| `test_nrp.py` (9) | Translating tools, history and responses to and from the OpenAI format; malformed tool arguments; refusals; gateway errors; a rejected plan retried through the translation |
 | `test_scraper.py` (4) | Parsing saved real UMD HTML: meals, stations, tags, nutrition, allergen normalization, "no allergen line" kept as unknown |
 | `test_api.py` (5) | FastAPI + a real Postgres test DB (`mealplanner_test`): menu endpoints and tag filters, profile validation, a full `POST /api/plans` where the first attempt is rejected for dairy and the second passes, then the saved result is read back, plus 404/422 paths |
 | `PlanResult.test.tsx` (2) | Verified vs. best-effort rendering, serving math, rejected attempts shown |
@@ -167,7 +168,7 @@ Interactive docs are at `http://localhost:8000/docs`.
 ## How to run
 
 ```bash
-cp .env.example .env          # then set ANTHROPIC_API_KEY
+cp .env.example .env          # then set NRP_API_KEY
 docker compose up --build     # db + backend (migrates and seeds on start) + frontend
 # UI:  http://localhost:5173    API docs: http://localhost:8000/docs
 # Port taken? Set BACKEND_PORT / FRONTEND_PORT / DB_PORT in .env.
