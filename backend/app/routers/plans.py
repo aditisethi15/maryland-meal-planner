@@ -1,8 +1,10 @@
 import anthropic
+import openai
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agent.nrp import NrpLLM
 from app.agent.planner import AnthropicLLM, LLMClient, run_planner
 from app.agent.tools import PlannerTools, meals_served
 from app.config import get_settings
@@ -16,9 +18,13 @@ router = APIRouter(prefix="/api/plans", tags=["plans"])
 
 def get_llm() -> LLMClient:
     settings = get_settings()
-    if not settings.anthropic_api_key:
-        raise HTTPException(503, "ANTHROPIC_API_KEY is not configured on the server.")
-    return AnthropicLLM(settings)
+    if settings.llm_provider == "anthropic":
+        if not settings.anthropic_api_key:
+            raise HTTPException(503, "ANTHROPIC_API_KEY is not configured on the server.")
+        return AnthropicLLM(settings)
+    if not settings.nrp_api_key:
+        raise HTTPException(503, "NRP_API_KEY is not configured on the server.")
+    return NrpLLM(settings)
 
 
 def _plan_out(plan: MealPlan) -> PlanOut:
@@ -67,11 +73,11 @@ def create_plan(
             llm, tools, body.request,
             max_submissions=settings.plan_max_submissions, max_turns=settings.plan_max_turns,
         )
-    except anthropic.RateLimitError as exc:
+    except (anthropic.RateLimitError, openai.RateLimitError) as exc:
         raise HTTPException(429, "The AI service is rate limited; try again in a minute.") from exc
-    except anthropic.APIConnectionError as exc:  # includes timeouts
+    except (anthropic.APIConnectionError, openai.APIConnectionError) as exc:  # includes timeouts
         raise HTTPException(504, "Could not reach the AI service.") from exc
-    except anthropic.APIStatusError as exc:
+    except (anthropic.APIStatusError, openai.APIStatusError) as exc:
         raise HTTPException(502, f"AI service error ({exc.status_code}).") from exc
 
     best = outcome.best

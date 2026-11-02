@@ -8,8 +8,15 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://mealplanner:mealplanner@localhost:5432/mealplanner"
 
+    # "nrp" (OpenAI-compatible gateway) or "anthropic".
+    llm_provider: str = "nrp"
+    llm_model: str = "gpt-oss"
+    llm_timeout: int = 180
+
+    nrp_api_key: str | None = None
+    nrp_base_url: str = "https://ellm.nrp-nautilus.io/v1"
+
     anthropic_api_key: str | None = None
-    llm_model: str = "claude-opus-5-5"
     llm_effort: str = "medium"
     # Server-side refusal fallbacks (Claude API only). Turn off if your key/proxy rejects betas.
     llm_server_fallbacks: bool = True
