@@ -58,6 +58,9 @@ def client():
     try:
         _ensure_database()
     except psycopg.OperationalError:
+        # CI sets REQUIRE_DB so a broken Postgres service fails the job instead of skipping quietly.
+        if os.environ.get("REQUIRE_DB"):
+            raise
         pytest.skip("Postgres is not reachable")
 
     with engine.begin() as conn:
