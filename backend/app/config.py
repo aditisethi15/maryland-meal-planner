@@ -18,6 +18,10 @@ class Settings(BaseSettings):
 
     nrp_api_key: str | None = None
     nrp_base_url: str = "https://ellm.nrp-nautilus.io/v1"
+    # Reasoning effort for reasoning models on the gateway (gpt-oss: low/medium/high).
+    # Most of a plan's time is the model thinking on each turn; "low" is much faster and the
+    # verifier still catches its mistakes. Blank = don't send it (for models that reject it).
+    nrp_reasoning_effort: str = "low"
 
     anthropic_api_key: str | None = None
     llm_effort: str = "medium"
@@ -26,7 +30,7 @@ class Settings(BaseSettings):
 
     # How many times the agent may submit a plan before we give up and show the closest one.
     plan_max_submissions: int = 3
-    plan_max_turns: int = 14
+    plan_max_turns: int = 10
 
     cors_origins: str = "http://localhost:5173"
 

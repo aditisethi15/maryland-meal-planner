@@ -89,6 +89,21 @@ class FakeTools:
         self.context = ctx
         self.plan_date = date(2026, 10, 27)
 
+    @property
+    def required_meals(self):
+        return self.context.required_meals
+
+    def candidates(self, per_hall):
+        groups = {}
+        for (hall_id, meal), recs in sorted(self.context.served.items()):
+            if meal in self.context.required_meals:
+                facts = [self.context.facts[r] for r in sorted(recs) if self.context.facts[r].calories is not None]
+                groups[(meal, hall_id)] = [
+                    {"rec_num": f.rec_num, "name": f.name, "calories": f.calories, "protein_g": f.protein_g}
+                    for f in facts[:per_hall]
+                ]
+        return groups
+
     def execute(self, name, raw_input):
         return {"error": f"unknown tool {name}"}, True
 
@@ -161,6 +176,7 @@ def test_client_sends_openai_request_and_parses_tool_call():
     assert seen["body"]["model"] == "test-model"
     assert seen["body"]["messages"][0] == {"role": "system", "content": "rules"}
     assert seen["body"]["tools"][0]["function"]["name"] == "search_menu"
+    assert seen["body"]["reasoning_effort"] == "low"
     assert response.stop_reason == "tool_use"
     assert response.content[0].input == {"meal": "Lunch"}
 
@@ -170,3 +186,30 @@ def test_gateway_rejection_raises_status_error():
     with pytest.raises(openai.APIStatusError) as exc:
         llm.create(system="rules", messages=[{"role": "user", "content": "hi"}], tools=[])
     assert exc.value.status_code == 403
+
+
+def test_reasoning_effort_can_be_turned_off():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"id": "x", "object": "chat.completion", "created": 0, "model": "m",
+                                         "choices": [{"index": 0, "finish_reason": "stop",
+                                                      "message": {"role": "assistant", "content": "ok"}}]})
+
+    llm = nrp_with_gateway(handler)
+    llm.settings = llm.settings.model_copy(update={"nrp_reasoning_effort": ""})
+    llm.create(system="rules", messages=[{"role": "user", "content": "hi"}], tools=[])
+    assert "reasoning_effort" not in seen["body"]
+
+
+def test_text_note_after_tool_results_becomes_a_user_message():
+    messages = [{"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "c1", "content": "[]", "is_error": False},
+        {"type": "text", "text": "You have 2 turns left."},
+    ]}]
+    converted = to_openai_messages("rules", messages)
+    assert converted[1:] == [
+        {"role": "tool", "tool_call_id": "c1", "content": "[]"},
+        {"role": "user", "content": "You have 2 turns left."},
+    ]

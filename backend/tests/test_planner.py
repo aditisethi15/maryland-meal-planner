@@ -5,7 +5,7 @@ from datetime import date
 from types import SimpleNamespace
 
 from app.agent.checker import Targets, check_plan
-from app.agent.planner import NUDGE, run_planner
+from app.agent.planner import NUDGE, _turns_left_note, run_planner
 
 
 class FakeTools:
@@ -15,6 +15,21 @@ class FakeTools:
         self.context = ctx
         self.plan_date = date(2026, 10, 27)
         self.calls = []
+
+    @property
+    def required_meals(self):
+        return self.context.required_meals
+
+    def candidates(self, per_hall):
+        groups = {}
+        for (hall_id, meal), recs in sorted(self.context.served.items()):
+            if meal in self.context.required_meals:
+                facts = [self.context.facts[r] for r in sorted(recs) if self.context.facts[r].calories is not None]
+                groups[(meal, hall_id)] = [
+                    {"rec_num": f.rec_num, "name": f.name, "calories": f.calories, "protein_g": f.protein_g}
+                    for f in facts[:per_hall]
+                ]
+        return groups
 
     def execute(self, name, raw_input):
         self.calls.append(name)
@@ -139,3 +154,27 @@ def test_refusal_stops_the_loop(make_ctx):
 
     assert outcome.status == "failed"
     assert "declined" in outcome.error
+
+
+def test_first_message_has_a_fenced_menu_shortlist(make_ctx):
+    llm = ScriptedLLM(reply(tool_use("submit_plan", lunch("chicken", "rice", "oats"))))
+    run_planner(llm, FakeTools(lunch_ctx(make_ctx)), "")
+
+    intro = llm.seen[0][0]["content"]
+    assert "<menu_shortlist>" in intro and "</menu_shortlist>" in intro
+    assert "chicken | Grilled Chicken | 300 | 45" in intro
+    # Only the requested meal; items without nutrition are left out.
+    assert "Lunch at 19" in intro and "Breakfast at" not in intro
+    assert "Mystery Soup" not in intro
+
+
+def test_model_is_warned_before_running_out_of_turns(make_ctx):
+    searching = [reply(tool_use("search_menu", {"meal": "Lunch"}, id=f"t{i}")) for i in range(4)]
+    llm = ScriptedLLM(*searching)
+
+    outcome = run_planner(llm, FakeTools(lunch_ctx(make_ctx)), "", max_turns=4)
+
+    assert outcome.status == "failed"
+    notes = [[b["text"] for b in msgs[-1]["content"] if b.get("type") == "text"] for msgs in llm.seen[1:]]
+    # Turn 1 has 3 left (no note), turn 2 -> 2 left, turn 3 -> last turn.
+    assert notes == [[], [_turns_left_note(2)], [_turns_left_note(1)]]
