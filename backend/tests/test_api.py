@@ -5,6 +5,7 @@ so these exercise HTTP -> FastAPI -> Postgres -> agent loop -> Postgres without 
 The database setup and the logged-in `client` fixture live in conftest.py.
 """
 
+from datetime import UTC
 from types import SimpleNamespace
 
 from app.main import app
@@ -63,8 +64,10 @@ def test_create_plan_retries_after_verifier_rejects_allergen(client):
     )
 
     resp = client.post("/api/plans", json={"date": DAY, "scope": "Lunch", "request": "high protein"})
-    assert resp.status_code == 201, resp.text
-    plan = resp.json()
+    # Returns at once; the plan is built in a background task (TestClient waits for it to finish).
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["status"] == "running"
+    plan = client.get(f"/api/plans/{resp.json()['plan_id']}").json()
 
     assert plan["status"] == "verified"
     assert [a["passed"] for a in plan["attempts"]] == [False, True]
@@ -86,3 +89,73 @@ def test_create_plan_rejects_unknown_date_and_scope(client):
 
 def test_missing_plan_is_404(client):
     assert client.get("/api/plans/999999").status_code == 404
+
+
+class ProgressWatchingLLM(ScriptedLLM):
+    """Looks at the plan row from inside the agent loop, the way a polling browser would."""
+
+    def __init__(self, *plans):
+        super().__init__(*plans)
+        self.seen = []
+
+    def create(self, *, system, messages, tools):
+        from app.db import SessionLocal
+        from app.models import MealPlan
+
+        with SessionLocal() as s:
+            plan = s.query(MealPlan).order_by(MealPlan.plan_id.desc()).first()
+            self.seen.append((plan.status, (plan.progress or {}).get("stage")))
+        return super().create(system=system, messages=messages, tools=tools)
+
+
+def test_plan_reports_progress_while_running(client):
+    client.put("/api/me", json={"name": "Test Terp", "calorie_target": 2000, "protein_target": 100,
+                                "restrictions": ["dairy"]})
+    llm = ProgressWatchingLLM(lunch("T-MAC", "T-CHICKEN"), {"meals": [{"meal": "Lunch", "hall_id": 19, "items": [
+        {"rec_num": "T-CHICKEN", "servings": 1}, {"rec_num": "T-RICE", "servings": 2}]}], "summary": "ok"})
+    app.dependency_overrides[get_llm] = lambda: llm
+
+    plan_id = client.post("/api/plans", json={"date": DAY, "scope": "Lunch"}).json()["plan_id"]
+
+    # Before the first model call the plan is running and "starting"; after draft 1 is rejected, "fixing".
+    assert llm.seen == [("running", "starting"), ("running", "fixing")]
+    done = client.get(f"/api/plans/{plan_id}").json()
+    assert done["status"] == "verified" and done["progress"] is None
+
+
+def test_ai_service_errors_are_stored_on_the_plan(client):
+    import httpx
+    import openai
+
+    class TimingOutLLM:
+        def create(self, **_):
+            raise openai.APITimeoutError(request=httpx.Request("POST", "https://gateway.invalid"))
+
+    app.dependency_overrides[get_llm] = lambda: TimingOutLLM()
+    plan_id = client.post("/api/plans", json={"date": DAY, "scope": "Lunch"}).json()["plan_id"]
+
+    plan = client.get(f"/api/plans/{plan_id}").json()
+    assert plan["status"] == "error"
+    assert "took too long" in plan["summary"]
+    assert plan["items"] == [] and plan["progress"] is None
+
+
+def test_plans_stuck_running_are_marked_interrupted(client):
+    from datetime import date, datetime, timedelta
+
+    from app.db import SessionLocal
+    from app.models import MealPlan, User
+    from app.seed import DEMO_EMAIL
+
+    with SessionLocal() as s:
+        user = s.query(User).filter_by(email=DEMO_EMAIL).one()
+        old = MealPlan(user_id=user.user_id, plan_date=date(2026, 10, 27), scope="Lunch", request_text="",
+                       status="running", created_at=datetime.now(UTC) - timedelta(hours=1))
+        fresh = MealPlan(user_id=user.user_id, plan_date=date(2026, 10, 27), scope="Lunch", request_text="",
+                         status="running")
+        s.add_all([old, fresh])
+        s.commit()
+        old_id, fresh_id = old.plan_id, fresh.plan_id
+
+    assert client.get(f"/api/plans/{old_id}").json()["status"] == "error"
+    assert client.get(f"/api/plans/{fresh_id}").json()["status"] == "running"

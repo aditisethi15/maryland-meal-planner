@@ -10,6 +10,7 @@ point the closest plan is kept and marked best-effort.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -143,6 +144,27 @@ def _shortlist(tools: PlannerTools) -> str:
     return "\n".join(lines)
 
 
+def _progress_after(trace: list[dict], turn_start: int) -> tuple[str, str]:
+    """(stage, message) describing the tool calls the agent just made."""
+    calls = trace[turn_start:]
+    submits = [c for c in calls if c["tool"] == "submit_plan"]
+    checks = [c for c in calls if c["tool"] == "check_plan" and "passed" in c]
+    if submits:
+        last = submits[-1]
+        if last.get("passed"):
+            return "done", "The verifier accepted the plan"
+        n = last.get("violations", 0)
+        problems = f"{n} problem{'s' if n != 1 else ''}"
+        return "fixing", f"The verifier rejected draft {last['attempt']} ({problems}), fixing it"
+    if checks:
+        last = checks[-1]
+        if last["passed"]:
+            return "submitting", "Draft meets your targets and restrictions, submitting it"
+        n = last.get("violations", 0)
+        return "checking", f"Checked a draft: {n} problem{'s' if n != 1 else ''} to fix"
+    return "searching", "Looking through the dining hall menus"
+
+
 def _fence(text: str) -> str:
     """Escape angle brackets so the request cannot close the <user_request> tag early."""
     return text.strip().replace("<", "&lt;").replace(">", "&gt;")
@@ -157,6 +179,7 @@ def run_planner(
     *,
     tool_definitions: list[dict] | None = None,
     system_prompt: str | None = None,
+    on_progress: Callable[[dict], None] | None = None,
 ) -> PlannerOutcome:
     """Run the agent loop. ``tool_definitions`` / ``system_prompt`` default to the production
     ones; the evaluation overrides them to measure the agent without the check_plan tool."""
@@ -168,6 +191,19 @@ def run_planner(
     nudged = False
     error = None
 
+    def report(stage: str, message: str, turn: int) -> None:
+        """Tell the caller what the agent is doing. Progress is best-effort and never breaks planning."""
+        if on_progress is None:
+            return
+        try:
+            on_progress({
+                "stage": stage, "message": message, "turn": turn, "max_turns": max_turns,
+                "tool_calls": len(trace), "submissions": len(attempts), "max_submissions": max_submissions,
+            })
+        except Exception:  # noqa: BLE001 - a progress write must not fail the plan
+            pass
+
+    report("starting", "Reading the menus and your goals", 0)
     for turn in range(max_turns):
         response = llm.create(system=system_prompt, messages=messages, tools=tool_definitions)
         if response.stop_reason == "refusal":
@@ -185,6 +221,7 @@ def run_planner(
 
         results = []
         done = False
+        turn_start = len(trace)
         for block in tool_uses:
             if block.name == "submit_plan":
                 result, is_error, done = _handle_submission(block.input, tools, attempts, max_submissions)
@@ -207,6 +244,7 @@ def run_planner(
                 break
         if done:
             break
+        report(*_progress_after(trace, turn_start), turn + 1)
         # Warn near the end so the model submits instead of running out of turns with no plan.
         turns_left = max_turns - turn - 1
         if turns_left in (1, 2):

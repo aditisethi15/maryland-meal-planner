@@ -9,6 +9,9 @@ const STATUS_COPY = {
     detail: "The agent could not find a plan that meets every requirement. The gaps are listed below.",
   },
   failed: { label: "No plan", detail: "The agent did not produce a plan." },
+  // Normally shown by PlanProgress / an error box instead; here so a stray status can't crash the page.
+  running: { label: "Building…", detail: "The plan is still being built." },
+  error: { label: "Error", detail: "The AI service failed while building this plan." },
 } as const;
 
 const MACROS: { key: Macro; label: string; unit: string }[] = [

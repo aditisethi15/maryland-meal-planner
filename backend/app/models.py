@@ -125,13 +125,15 @@ class MealPlan(Base):
     # "day" or a single meal name ("Lunch").
     scope: Mapped[str] = mapped_column(String(20))
     request_text: Mapped[str] = mapped_column(Text)
-    # "verified" | "best_effort" | "failed"
+    # "running" while the agent works, then "verified" | "best_effort" | "failed" | "error"
     status: Mapped[str] = mapped_column(String(20))
     summary: Mapped[str | None] = mapped_column(Text)
     totals: Mapped[dict | None] = mapped_column(JSONB)
     violations: Mapped[list | None] = mapped_column(JSONB)
     # Tool calls the agent made, for the "how was this plan built" view.
     trace: Mapped[list | None] = mapped_column(JSONB)
+    # While status == "running": what the agent is doing now (stage, message, turn, ...).
+    progress: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     items: Mapped[list["MealPlanItem"]] = relationship(

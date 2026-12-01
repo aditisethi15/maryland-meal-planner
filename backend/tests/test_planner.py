@@ -178,3 +178,33 @@ def test_model_is_warned_before_running_out_of_turns(make_ctx):
     notes = [[b["text"] for b in msgs[-1]["content"] if b.get("type") == "text"] for msgs in llm.seen[1:]]
     # Turn 1 has 3 left (no note), turn 2 -> 2 left, turn 3 -> last turn.
     assert notes == [[], [_turns_left_note(2)], [_turns_left_note(1)]]
+
+
+def test_progress_is_reported_after_each_turn(make_ctx):
+    bad, good = lunch("mac", "chicken"), lunch("chicken", "rice", "oats")
+    llm = ScriptedLLM(
+        reply(tool_use("search_menu", {"meal": "Lunch"})),
+        reply(tool_use("check_plan", bad)),
+        reply(tool_use("submit_plan", bad)),
+        reply(tool_use("submit_plan", good)),
+    )
+    events = []
+    tools = FakeTools(lunch_ctx(make_ctx))
+    tools.execute = lambda name, raw: (  # check_plan needs the real checker
+        (check_plan(raw, tools.context).as_dict(), False) if name == "check_plan" else ([{"rec_num": "x"}], False)
+    )
+
+    outcome = run_planner(llm, tools, "", on_progress=events.append)
+
+    assert outcome.status == "verified"
+    assert [e["stage"] for e in events] == ["starting", "searching", "checking", "fixing"]
+    assert events[3]["message"].startswith("The verifier rejected draft 1")
+    assert events[3]["submissions"] == 1 and events[-1]["max_turns"] == 10
+
+
+def test_a_broken_progress_callback_does_not_break_planning(make_ctx):
+    def explode(_):
+        raise RuntimeError("database is down")
+
+    llm = ScriptedLLM(reply(tool_use("submit_plan", lunch("chicken", "rice", "oats"))))
+    assert run_planner(llm, FakeTools(lunch_ctx(make_ctx)), "", on_progress=explode).status == "verified"
