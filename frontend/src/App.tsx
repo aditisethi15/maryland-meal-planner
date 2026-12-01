@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, AUTH_EXPIRED_EVENT, api } from "./api";
 import type { Hall, MenuDays, Profile } from "./types";
 import { HistoryView } from "./views/HistoryView";
@@ -21,6 +21,73 @@ const TABS: { id: View; label: string }[] = [
 function viewFromHash(): View {
   const id = window.location.hash.slice(1);
   return TABS.some((t) => t.id === id) ? (id as View) : "plan";
+}
+
+/** Black utility bar, masthead and footer shared by every screen. */
+function Shell({
+  profile,
+  onLogout,
+  nav,
+  children,
+}: {
+  profile?: Profile | null;
+  onLogout?: () => void;
+  nav?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="app">
+      <a className="skip-link" href="#main">
+        Skip to main content
+      </a>
+      <div className="utility-bar">
+        <div className="container utility-inner">
+          <span>Student project · not affiliated with UMD Dining Services</span>
+          {profile && (
+            <span className="account">
+              <span>{profile.name}</span>
+              <button type="button" className="utility-link" onClick={onLogout}>
+                Log out
+              </button>
+            </span>
+          )}
+        </div>
+      </div>
+      <header className="masthead">
+        <div className="container masthead-inner">
+          <div className="brand">
+            <span className="brand-eyebrow">Campus dining, planned</span>
+            <span className="brand-name">Maryland Meal Planner</span>
+          </div>
+          {nav}
+        </div>
+      </header>
+      <main id="main" className="container page">
+        {children}
+      </main>
+      <footer className="site-footer">
+        <div className="container footer-inner">
+          <div>
+            <div className="footer-title">Maryland Meal Planner</div>
+            <p>
+              Meal plans built from the menus at Yahentamitsi, South Campus and 251 North, checked against
+              published nutrition labels.
+            </p>
+          </div>
+          <div>
+            <div className="footer-heading">About the data</div>
+            <p>
+              Menus and nutrition facts come from{" "}
+              <a href="https://nutrition.umd.edu" target="_blank" rel="noreferrer">
+                nutrition.umd.edu
+              </a>
+              . Always confirm allergens with dining hall staff.
+            </p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
 }
 
 /** undefined = still checking the session; null = logged out. */
@@ -86,51 +153,42 @@ export default function App() {
 
   if (profile === undefined && !error) {
     return (
-      <div className="app">
+      <Shell>
         <p className="muted">Loading…</p>
-      </div>
+      </Shell>
     );
   }
 
   if (profile === null) {
     return (
-      <div className="app">
+      <Shell>
         <LoginView
           onLoggedIn={(p) => {
             setError(null);
             setProfile(p);
           }}
         />
-      </div>
+      </Shell>
     );
   }
 
+  const nav = (
+    <nav className="main-nav" aria-label="Main">
+      {TABS.map((t) => (
+        <button
+          key={t.id}
+          className={view === t.id ? "active" : ""}
+          aria-current={view === t.id ? "page" : undefined}
+          onClick={() => setView(t.id)}
+        >
+          {t.label}
+        </button>
+      ))}
+    </nav>
+  );
+
   return (
-    <div className="app">
-      <header>
-        <h1>Maryland Meal Planner</h1>
-        <nav>
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              className={view === t.id ? "active" : ""}
-              aria-current={view === t.id ? "page" : undefined}
-              onClick={() => setView(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-        {profile && (
-          <div className="account">
-            <span className="muted">{profile.name}</span>
-            <button type="button" className="link" onClick={logout}>
-              Log out
-            </button>
-          </div>
-        )}
-      </header>
-      <main>
+    <Shell profile={profile} onLogout={logout} nav={nav}>
         {error && (
           <div className="error" role="alert">
             {error}
@@ -150,7 +208,6 @@ export default function App() {
         {days && view === "menus" && <MenuView days={days} halls={halls} />}
         {view === "history" && <HistoryView halls={halls} refreshKey={plansVersion} />}
         {view === "profile" && profile && <ProfileView profile={profile} onSaved={setProfile} />}
-      </main>
-    </div>
+    </Shell>
   );
 }
