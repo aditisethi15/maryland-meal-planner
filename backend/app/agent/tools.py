@@ -29,7 +29,7 @@ class SearchMenuInput(BaseModel):
     station: str | None = Field(None, max_length=60)
     compatible_only: bool = True
     sort: Literal["protein", "protein_per_calorie", "calories", "name"] = "protein_per_calorie"
-    limit: int = Field(25, ge=1, le=SEARCH_LIMIT_MAX)
+    limit: int = Field(12, ge=1, le=SEARCH_LIMIT_MAX)
 
 
 class GetNutritionInput(BaseModel):
@@ -103,7 +103,7 @@ TOOL_DEFINITIONS = [
                 "station": {"type": "string", "description": "Case-insensitive substring of the station name."},
                 "compatible_only": {"type": "boolean", "description": "Default true."},
                 "sort": {"type": "string", "enum": ["protein", "protein_per_calorie", "calories", "name"]},
-                "limit": {"type": "integer", "description": f"1-{SEARCH_LIMIT_MAX}, default 25."},
+                "limit": {"type": "integer", "description": f"1-{SEARCH_LIMIT_MAX}, default 12."},
             },
             "additionalProperties": False,
         },
@@ -273,10 +273,33 @@ class PlannerTools:
                 "carbs_g": _f(n.carbs_g) if n else None,
                 "fat_g": _f(n.fat_g) if n else None,
                 "allergens": n.allergens if n else None,
-                "ingredients": (n.ingredients or "")[:300] if n else None,
+                # Trimmed: every tool result is re-sent on each later turn, so size costs time.
+                "ingredients": (n.ingredients or "")[:120] if n else None,
                 "tags": sorted(item.dietary_tags or []),
             }
         return [found.get(r, {"rec_num": r, "error": "unknown rec_num"}) for r in args.rec_nums]
+
+    def candidates(self, per_hall: int) -> dict[tuple[str, int], list[dict]]:
+        """A shortlist per (meal, hall) for the first message, so the agent can usually draft a
+        plan without its first round of searches. Half protein-dense items, half the most
+        filling ones, all compatible with the user's restrictions."""
+        groups: dict[tuple[str, int], list[dict]] = {}
+        for meal in self.required_meals:
+            for hall_id in sorted(self.context.hall_names):
+                # model_construct skips the model-facing limit cap: this is server code wanting every
+                # compatible item for one meal at one hall, already sorted by protein per calorie.
+                found = self.search_menu(SearchMenuInput.model_construct(
+                    meal=meal, hall_id=hall_id, query=None, station=None, compatible_only=True,
+                    sort="protein_per_calorie", limit=10_000))
+                if not found:
+                    continue
+                dense = found[: per_hall // 2]
+                picked = {r["rec_num"] for r in dense}
+                filling = sorted(
+                    (r for r in found if r["rec_num"] not in picked), key=lambda r: -(r["calories"] or 0)
+                )[: per_hall - len(dense)]
+                groups[(meal, hall_id)] = dense + filling
+        return groups
 
     def get_favorites(self) -> list[dict]:
         """The user's starred items that are on today's menu for the requested meals."""

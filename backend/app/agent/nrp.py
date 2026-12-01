@@ -38,11 +38,16 @@ def to_openai_messages(system: str, messages: list[dict]) -> list[dict]:
         elif message["role"] == "assistant":
             converted.append(_assistant_message(content))
         else:
-            # A user turn holding tool results: OpenAI wants one "tool" message per result.
+            # A user turn holding tool results: OpenAI wants one "tool" message per result,
+            # and any text the loop added (e.g. "2 turns left") as a user message after them.
             converted.extend(
                 {"role": "tool", "tool_call_id": r["tool_use_id"], "content": r["content"]}
                 for r in content
+                if r.get("type", "tool_result") == "tool_result"
             )
+            text = "\n".join(b["text"] for b in content if b.get("type") == "text")
+            if text:
+                converted.append({"role": "user", "content": text})
     return converted
 
 
@@ -100,10 +105,15 @@ class NrpLLM:
         )
 
     def create(self, *, system: str, messages: list, tools: list) -> Any:
+        extra = {}
+        if self.settings.nrp_reasoning_effort.strip():
+            # Sent as a raw body field so it works whatever the client library version knows about.
+            extra["extra_body"] = {"reasoning_effort": self.settings.nrp_reasoning_effort.strip()}
         response = self.client.chat.completions.create(
             model=self.settings.llm_model,
             max_tokens=8000,
             messages=to_openai_messages(system, messages),
             tools=to_openai_tools(tools),
+            **extra,
         )
         return from_openai_response(response)
