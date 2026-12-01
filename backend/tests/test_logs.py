@@ -31,9 +31,10 @@ def _make_plan(client):
         {"rec_num": "T-CHICKEN", "servings": 1}, {"rec_num": "T-RICE", "servings": 2}]}], "summary": "ok"})
     resp = client.post("/api/plans", json={"date": DAY, "scope": "Lunch"})
     app.dependency_overrides.pop(get_llm)
-    assert resp.status_code == 201, resp.text
-    assert resp.json()["status"] == "verified"
-    return resp.json()
+    assert resp.status_code == 202, resp.text
+    plan = client.get(f"/api/plans/{resp.json()['plan_id']}").json()
+    assert plan["status"] == "verified"
+    return plan
 
 
 def test_log_items_and_day_progress(new_user_client):

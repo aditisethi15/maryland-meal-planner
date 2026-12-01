@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { Hall, MenuDays, Plan, Profile } from "../types";
+import { usePolledPlan } from "../usePolledPlan";
+import { PlanProgress } from "./PlanProgress";
 import { PlanResult } from "./PlanResult";
 
 const EXAMPLES = [
@@ -22,7 +24,10 @@ export function PlannerView({ days, halls, profile, onPlanCreated, goToProfile }
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [plan, setPlan] = useState<Plan | null>(null);
+  // The plan as returned by POST (status "running"); usePolledPlan keeps it updated until it finishes.
+  const [started, setStarted] = useState<Plan | null>(null);
+  const plan = usePolledPlan(started, onPlanCreated);
+  const busy = loading || plan?.status === "running";
 
   const meals = days.meals[date] ?? [];
   useEffect(() => {
@@ -33,10 +38,10 @@ export function PlannerView({ days, halls, profile, onPlanCreated, goToProfile }
     e.preventDefault();
     setLoading(true);
     setError(null);
-    setPlan(null);
+    setStarted(null);
     try {
-      setPlan(await api.createPlan(date, scope, text));
-      onPlanCreated();
+      setStarted(await api.createPlan(date, scope, text));
+      onPlanCreated(); // History shows it as "Generating…" right away
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -65,7 +70,7 @@ export function PlannerView({ days, halls, profile, onPlanCreated, goToProfile }
         <div className="row">
           <label>
             Date
-            <select value={date} onChange={(e) => setDate(e.target.value)} disabled={loading}>
+            <select value={date} onChange={(e) => setDate(e.target.value)} disabled={busy}>
               {days.dates.map((d) => (
                 <option key={d} value={d}>
                   {new Date(`${d}T12:00:00`).toLocaleDateString(undefined, {
@@ -79,7 +84,7 @@ export function PlannerView({ days, halls, profile, onPlanCreated, goToProfile }
           </label>
           <label>
             Plan
-            <select value={scope} onChange={(e) => setScope(e.target.value)} disabled={loading}>
+            <select value={scope} onChange={(e) => setScope(e.target.value)} disabled={busy}>
               <option value="day">Whole day ({meals.join(", ")})</option>
               {meals.map((m) => (
                 <option key={m} value={m}>
@@ -97,19 +102,18 @@ export function PlannerView({ days, halls, profile, onPlanCreated, goToProfile }
             maxLength={1000}
             rows={3}
             placeholder={EXAMPLES[0]}
-            disabled={loading}
+            disabled={busy}
           />
         </label>
-        <button type="submit" className="primary" disabled={loading || !date}>
-          {loading ? "Planning…" : "Build my plan"}
+        <button type="submit" className="primary" disabled={busy || !date}>
+          {busy ? "Planning…" : "Build my plan"}
         </button>
       </form>
 
       {loading && (
         <div className="loading" role="status">
           <div className="spinner" />
-          The agent is searching today's menus and checking each draft against your allergens and targets. This
-          usually takes 20–60 seconds.
+          Starting the planner…
         </div>
       )}
       {error && (
@@ -117,7 +121,13 @@ export function PlannerView({ days, halls, profile, onPlanCreated, goToProfile }
           {error}
         </div>
       )}
-      {plan && <PlanResult plan={plan} halls={halls} />}
+      {plan?.status === "running" && <PlanProgress plan={plan} />}
+      {plan?.status === "error" && (
+        <div className="error" role="alert">
+          {plan.summary ?? "Something went wrong while building the plan."}
+        </div>
+      )}
+      {plan && plan.status !== "running" && plan.status !== "error" && <PlanResult plan={plan} halls={halls} />}
     </div>
   );
 }

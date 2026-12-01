@@ -98,6 +98,7 @@ class PlanOut(BaseModel):
     totals: dict | None
     violations: list | None
     trace: list | None
+    progress: dict | None = None
     created_at: datetime
     items: list[PlanItemOut]
     attempts: list[AttemptOut]

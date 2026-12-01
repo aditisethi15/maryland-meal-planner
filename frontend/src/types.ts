@@ -85,7 +85,19 @@ export interface TraceEntry {
   error?: boolean;
 }
 
-export type PlanStatus = "verified" | "best_effort" | "failed";
+/** "running" while the agent works in the background; "error" if the AI service failed. */
+export type PlanStatus = "running" | "verified" | "best_effort" | "failed" | "error";
+
+/** What the agent is doing right now, while status is "running". */
+export interface PlanProgress {
+  stage: "queued" | "starting" | "searching" | "checking" | "submitting" | "fixing" | "done";
+  message: string;
+  turn: number;
+  max_turns?: number;
+  tool_calls?: number;
+  submissions?: number;
+  max_submissions?: number;
+}
 
 export interface Plan {
   plan_id: number;
@@ -97,6 +109,7 @@ export interface Plan {
   totals: Totals | null;
   violations: Violation[] | null;
   trace: TraceEntry[] | null;
+  progress?: PlanProgress | null;
   created_at: string;
   items: PlanItem[];
   attempts: Attempt[];

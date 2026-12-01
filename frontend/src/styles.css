@@ -879,6 +879,162 @@ button.star.on {
   color: var(--err);
 }
 
+.pill-running {
+  background: #fff3b0;
+  color: var(--umd-black);
+}
+
+.pill-error {
+  background: var(--err-soft);
+  color: var(--err);
+}
+
+/* ── Plan progress ────────────────────────────────────────────────────────── */
+
+.progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--umd-gold);
+  padding: 20px 24px;
+}
+
+.progress-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.progress-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.progress-head strong {
+  font-family: var(--font-label);
+  font-size: 1.15rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.progress-head .spinner {
+  margin-top: 3px;
+}
+
+.progress-message {
+  margin: 2px 0 0;
+  color: var(--text-2);
+}
+
+.progress-elapsed {
+  font-family: var(--font-serif);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-track {
+  height: 12px;
+  background: #eaeaea;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background-color: var(--umd-red);
+  /* Moving stripes show the page is alive even while the percentage holds still. */
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.22) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.22) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 24px 24px;
+  animation: progress-stripes 1s linear infinite;
+  transition: width 0.6s ease;
+}
+
+@keyframes progress-stripes {
+  to {
+    background-position: 24px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill {
+    animation: none;
+    transition: none;
+  }
+
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+.progress-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.progress-steps li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  color: var(--muted);
+}
+
+.progress-dot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  font-family: var(--font-label);
+  font-size: 0.85rem;
+  font-weight: 700;
+  border: 2px solid var(--border-strong);
+  color: var(--muted);
+}
+
+.progress-steps li.done {
+  color: var(--text);
+}
+
+.progress-steps li.done .progress-dot {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #fff;
+}
+
+.progress-steps li.current {
+  color: var(--umd-black);
+  font-weight: 600;
+}
+
+.progress-steps li.current .progress-dot {
+  background: var(--umd-red);
+  border-color: var(--umd-red);
+  color: #fff;
+}
+
+.progress-note {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
 /* ── Login ────────────────────────────────────────────────────────────────── */
 
 .auth {
