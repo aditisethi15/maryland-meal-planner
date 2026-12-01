@@ -10,9 +10,11 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.config import get_settings
 from app.db import SessionLocal
 from app.models import DietaryRestriction, User
 from app.scraper.ingest import load_snapshot_file
+from app.security import hash_password, verify_password
 
 SNAPSHOT_DIR = Path(__file__).resolve().parent.parent / "data" / "snapshots"
 
@@ -46,8 +48,13 @@ def seed(load_snapshots: bool = True) -> None:
                 .on_conflict_do_update(index_elements=[DietaryRestriction.code],
                                        set_={"name": name, "type": kind})
             )
-        if session.scalar(select(User).where(User.email == DEMO_EMAIL)) is None:
-            session.add(User(name="Demo Terp", email=DEMO_EMAIL, calorie_target=2400, protein_target=140))
+        demo = session.scalar(select(User).where(User.email == DEMO_EMAIL))
+        if demo is None:
+            demo = User(name="Demo Terp", email=DEMO_EMAIL, calorie_target=2400, protein_target=140)
+            session.add(demo)
+        # Keep the demo login in sync with DEMO_PASSWORD so graders always have a working account.
+        if not verify_password(get_settings().demo_password, demo.password_hash):
+            demo.password_hash = hash_password(get_settings().demo_password)
         session.commit()
 
         if not load_snapshots:

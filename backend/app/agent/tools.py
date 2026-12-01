@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agent.checker import ItemFacts, PlanContext, Targets, check_plan, restriction_problems
-from app.models import DiningHall, MenuEntry, MenuItem, Nutrition, User
+from app.models import DiningHall, Favorite, MenuEntry, MenuItem, Nutrition, User
 
 SEARCH_LIMIT_MAX = 40
 NUTRITION_BATCH_MAX = 30
@@ -120,6 +120,15 @@ TOOL_DEFINITIONS = [
             "required": ["rec_nums"],
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "get_favorites",
+        "description": (
+            "List the items this student has starred as favorites that are served on the plan date "
+            "for the meals being planned, with where they are served and whether each fits the "
+            "student's restrictions. Prefer compatible favorites when they fit the targets."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "check_plan",
@@ -269,6 +278,34 @@ class PlannerTools:
             }
         return [found.get(r, {"rec_num": r, "error": "unknown rec_num"}) for r in args.rec_nums]
 
+    def get_favorites(self) -> list[dict]:
+        """The user's starred items that are on today's menu for the requested meals."""
+        stmt = (
+            select(MenuEntry, DiningHall.name)
+            .join(DiningHall, DiningHall.hall_id == MenuEntry.hall_id)
+            .join(Favorite, Favorite.item_id == MenuEntry.item_id)
+            .where(
+                Favorite.user_id == self.user.user_id,
+                MenuEntry.date == self.plan_date,
+                MenuEntry.meal.in_(self.required_meals),
+            )
+        )
+        results = []
+        for entry, hall_name in self.session.execute(stmt).unique():
+            facts = facts_for(entry.item)
+            problems = restriction_problems(facts, self.context.restrictions)
+            results.append({
+                "rec_num": facts.rec_num,
+                "name": facts.name,
+                "hall_id": entry.hall_id,
+                "hall": hall_name,
+                "meal": entry.meal,
+                "compatible": not problems and facts.complete and facts.plausible,
+                "calories": facts.calories,
+                "protein_g": facts.protein_g,
+            })
+        return results
+
     def check(self, plan: PlanInput):
         return check_plan(plan.model_dump(), self.context)
 
@@ -279,6 +316,8 @@ class PlannerTools:
                 return self.search_menu(SearchMenuInput.model_validate(raw_input)), False
             if name == "get_nutrition":
                 return self.get_nutrition(GetNutritionInput.model_validate(raw_input)), False
+            if name == "get_favorites":
+                return self.get_favorites(), False
             if name == "check_plan":
                 return self.check(PlanInput.model_validate(raw_input)).as_dict(), False
         except ValidationError as exc:

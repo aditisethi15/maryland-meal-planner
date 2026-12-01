@@ -10,7 +10,7 @@ from app.agent.tools import PlannerTools, meals_served
 from app.config import get_settings
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import MealPlan, MealPlanItem, MenuItem, PlanAttempt, User
+from app.models import MealLog, MealPlan, MealPlanItem, MenuItem, PlanAttempt, User
 from app.schemas import AttemptOut, PlanItemOut, PlanListItem, PlanOut, PlanRequest
 
 router = APIRouter(prefix="/api/plans", tags=["plans"])
@@ -27,7 +27,7 @@ def get_llm() -> LLMClient:
     return NrpLLM(settings)
 
 
-def _plan_out(plan: MealPlan) -> PlanOut:
+def _plan_out(plan: MealPlan, logged: bool = False) -> PlanOut:
     items = []
     for pi in plan.items:
         n = pi.item.nutrition
@@ -41,7 +41,7 @@ def _plan_out(plan: MealPlan) -> PlanOut:
         plan_id=plan.plan_id, plan_date=plan.plan_date, scope=plan.scope,
         request_text=plan.request_text, status=plan.status, summary=plan.summary,
         totals=plan.totals, violations=plan.violations, trace=plan.trace,
-        created_at=plan.created_at, items=items,
+        created_at=plan.created_at, items=items, logged=logged,
         attempts=[
             AttemptOut(attempt_no=a.attempt_no, passed=a.passed, violations=a.violations, plan=a.plan_json)
             for a in plan.attempts
@@ -136,4 +136,5 @@ def get_plan(plan_id: int, user: User = Depends(get_current_user), db: Session =
     # Same 404 for "doesn't exist" and "belongs to someone else" so ids can't be probed.
     if plan is None or plan.user_id != user.user_id:
         raise HTTPException(404, "Plan not found")
-    return _plan_out(plan)
+    logged = db.scalar(select(MealLog.log_id).where(MealLog.plan_id == plan_id).limit(1)) is not None
+    return _plan_out(plan, logged)

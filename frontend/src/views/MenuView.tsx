@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import type { Hall, Menu, MenuDays } from "../types";
+import type { Hall, LogMeal, Menu, MenuDays, MenuItem } from "../types";
 
 const TAG_FILTERS = [
   { tag: "vegan", label: "Vegan" },
@@ -20,6 +20,44 @@ export function MenuView({ days, halls }: { days: MenuDays; halls: Hall[] }) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<Set<string>>(new Set());
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .favorites()
+      .then((f) => setFavorites(new Set(f.map((x) => x.rec_num))))
+      .catch(() => {
+        // Stars just stay empty if this fails; the menu itself still works.
+      });
+  }, []);
+
+  async function toggleFavorite(item: MenuItem) {
+    const starred = favorites.has(item.rec_num);
+    setError(null);
+    try {
+      if (starred) await api.removeFavorite(item.rec_num);
+      else await api.addFavorite(item.rec_num);
+      setFavorites((f) => {
+        const next = new Set(f);
+        if (starred) next.delete(item.rec_num);
+        else next.add(item.rec_num);
+        return next;
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function logItem(item: MenuItem) {
+    setError(null);
+    try {
+      await api.createLog(date, meal as LogMeal, [{ rec_num: item.rec_num, servings: 1 }]);
+      setMessage(`Logged 1 serving of ${item.name} to ${meal} on ${date}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   const meals = days.meals[date] ?? [];
   useEffect(() => {
@@ -93,6 +131,11 @@ export function MenuView({ days, halls }: { days: MenuDays; halls: Hall[] }) {
           {error}
         </div>
       )}
+      {message && (
+        <div className="success" role="status">
+          {message}
+        </div>
+      )}
       {loading && <p className="muted">Loading menu…</p>}
       {!loading && menu && menu.items.length === 0 && <p className="notice">Nothing matches these filters.</p>}
 
@@ -109,12 +152,24 @@ export function MenuView({ days, halls }: { days: MenuDays; halls: Hall[] }) {
                 <th className="num">Carbs</th>
                 <th className="num">Fat</th>
                 <th>Allergens</th>
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {items.map((it) => (
                 <tr key={it.rec_num}>
                   <td>
+                    <button
+                      type="button"
+                      className={`star ${favorites.has(it.rec_num) ? "on" : ""}`}
+                      aria-pressed={favorites.has(it.rec_num)}
+                      aria-label={`${favorites.has(it.rec_num) ? "Unstar" : "Star"} ${it.name}`}
+                      onClick={() => toggleFavorite(it)}
+                    >
+                      {favorites.has(it.rec_num) ? "★" : "☆"}
+                    </button>
                     {it.name}
                     {it.tags.includes("vegan") && <span className="tag">vegan</span>}
                     {!it.tags.includes("vegan") && it.tags.includes("vegetarian") && (
@@ -131,6 +186,11 @@ export function MenuView({ days, halls }: { days: MenuDays; halls: Hall[] }) {
                     {it.allergens == null
                       ? "unknown"
                       : it.allergens.map((a) => a.replace("_", " ")).join(", ") || "none listed"}
+                  </td>
+                  <td>
+                    <button type="button" className="link" onClick={() => logItem(it)} aria-label={`Log ${it.name}`}>
+                      Log
+                    </button>
                   </td>
                 </tr>
               ))}

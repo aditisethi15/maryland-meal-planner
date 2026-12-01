@@ -62,3 +62,129 @@ def make_ctx():
         )
 
     return _make
+
+
+# ── Database-backed API fixtures ──────────────────────────────────────────────
+# Shared by every test module that talks to FastAPI + Postgres. The schema is
+# rebuilt once per test session; each module gets its own logged-in client.
+
+DAY = "2026-10-27"
+SNAPSHOT = {
+    "date": DAY,
+    "halls": [{"hall_id": 19, "name": "Yahentamitsi Dining Hall"}, {"hall_id": 16, "name": "South Campus"}],
+    "entries": [
+        {"hall_id": 19, "meal": "Lunch", "station": "Grill", "rec_num": "T-CHICKEN"},
+        {"hall_id": 19, "meal": "Lunch", "station": "Grill", "rec_num": "T-RICE"},
+        {"hall_id": 19, "meal": "Lunch", "station": "Pasta", "rec_num": "T-MAC"},
+        {"hall_id": 16, "meal": "Dinner", "station": "Deli", "rec_num": "T-RICE"},
+    ],
+    "items": {
+        "T-CHICKEN": {"name": "Grilled Chicken", "tags": ["halal"], "nutrition": {
+            "serving_size": "4 oz", "calories": 300, "protein_g": 45, "carbs_g": 0, "fat_g": 8,
+            "allergens_raw": "", "ingredients": "Chicken"}},
+        "T-RICE": {"name": "Brown Rice", "tags": ["vegan", "vegetarian"], "nutrition": {
+            "serving_size": "1 cup", "calories": 220, "protein_g": 5, "carbs_g": 45, "fat_g": 2,
+            "allergens_raw": "", "ingredients": "Rice"}},
+        "T-MAC": {"name": "Mac and Cheese", "tags": ["vegetarian", "contains_dairy"], "nutrition": {
+            "serving_size": "1 cup", "calories": 400, "protein_g": 15, "carbs_g": 40, "fat_g": 20,
+            "allergens_raw": "Milk, Wheat", "ingredients": "Pasta, cheese"}},
+    },
+}
+
+
+def _ensure_database() -> None:
+    import psycopg
+    from sqlalchemy import make_url
+
+    url = make_url(os.environ["DATABASE_URL"])
+    admin = url.set(database="postgres").render_as_string(hide_password=False).replace("+psycopg", "")
+    with psycopg.connect(admin, autocommit=True, connect_timeout=3) as conn:
+        exists = conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (url.database,)).fetchone()
+        if not exists:
+            conn.execute(f'CREATE DATABASE "{url.database}"')
+
+
+@pytest.fixture(scope="session")
+def api_db():
+    """A fresh, migrated, seeded test database. Skips the test if Postgres is unreachable."""
+    import psycopg
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+
+    from app.db import SessionLocal, engine
+    from app.scraper.ingest import load_snapshot
+    from app.seed import seed
+
+    try:
+        _ensure_database()
+    except psycopg.OperationalError:
+        # CI sets REQUIRE_DB so a broken Postgres service fails the job instead of skipping quietly.
+        if os.environ.get("REQUIRE_DB"):
+            raise
+        pytest.skip("Postgres is not reachable")
+
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
+    command.upgrade(Config(os.path.join(os.path.dirname(__file__), "..", "alembic.ini")), "head")
+    seed(load_snapshots=False)  # restrictions + demo user (with DEMO_PASSWORD)
+    with SessionLocal() as session:
+        load_snapshot(session, SNAPSHOT)
+
+
+@pytest.fixture
+def anon_client(api_db):
+    """A client with no session cookie."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+def login(client, email, password):
+    resp = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert resp.status_code == 200, resp.text
+    return resp
+
+
+@pytest.fixture(scope="module")
+def client(api_db):
+    """A client logged in as the seeded demo user."""
+    from fastapi.testclient import TestClient
+
+    from app.config import get_settings
+    from app.main import app
+    from app.seed import DEMO_EMAIL
+
+    with TestClient(app) as c:
+        login(c, DEMO_EMAIL, get_settings().demo_password)
+        yield c
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def new_user_client(api_db):
+    """Factory: register a brand-new user and return a client logged in as them."""
+    import uuid
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    clients = []
+
+    def _make(name="Other Terp"):
+        c = TestClient(app)
+        clients.append(c)
+        email = f"user-{uuid.uuid4().hex[:8]}@terpmail.umd.edu"
+        resp = c.post("/api/auth/register", json={"name": name, "email": email, "password": "correct-horse-1"})
+        assert resp.status_code == 201, resp.text
+        c.email = email
+        return c
+
+    yield _make
+    for c in clients:
+        c.close()

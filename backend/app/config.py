@@ -1,6 +1,9 @@
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_SECRET_KEY = "dev-only-insecure-secret-key-change-me-in-production"
 
 
 class Settings(BaseSettings):
@@ -26,6 +29,24 @@ class Settings(BaseSettings):
     plan_max_turns: int = 14
 
     cors_origins: str = "http://localhost:5173"
+
+    # Signs session cookies. The default only exists so local dev and tests start;
+    # main.py refuses to start with it when ENVIRONMENT=production.
+    secret_key: str = DEV_SECRET_KEY
+    environment: str = "development"
+    session_hours: int = 24 * 7
+    # Send the session cookie only over HTTPS. Turn on in deployment.
+    cookie_secure: bool = False
+    # Password for the seeded demo account (demo@terpmail.umd.edu).
+    demo_password: str = "terrapin-demo"
+
+    @field_validator("secret_key", "demo_password", mode="before")
+    @classmethod
+    def _blank_means_default(cls, value, info):
+        # `SECRET_KEY=` copied from .env.example should mean "unset", not an empty signing key.
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return cls.model_fields[info.field_name].default
+        return value
 
 
 @lru_cache

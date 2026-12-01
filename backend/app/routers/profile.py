@@ -10,7 +10,7 @@ from app.schemas import ProfileOut, ProfileUpdate, RestrictionOut
 router = APIRouter(prefix="/api", tags=["profile"])
 
 
-def _profile(user: User) -> ProfileOut:
+def profile_out(user: User) -> ProfileOut:
     return ProfileOut(
         user_id=user.user_id,
         name=user.name,
@@ -30,7 +30,7 @@ def list_restrictions(db: Session = Depends(get_db)):
 
 @router.get("/me", response_model=ProfileOut)
 def get_me(user: User = Depends(get_current_user)):
-    return _profile(user)
+    return profile_out(user)
 
 
 @router.put("/me", response_model=ProfileOut)
@@ -50,4 +50,4 @@ def update_me(body: ProfileUpdate, user: User = Depends(get_current_user), db: S
     user.restrictions = list(restrictions)
     db.commit()
     db.refresh(user)
-    return _profile(user)
+    return profile_out(user)

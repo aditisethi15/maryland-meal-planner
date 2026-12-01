@@ -100,6 +100,8 @@ export interface Plan {
   created_at: string;
   items: PlanItem[];
   attempts: Attempt[];
+  /** True once the plan has been logged as eaten. */
+  logged?: boolean;
 }
 
 export interface PlanListItem {
@@ -109,4 +111,54 @@ export interface PlanListItem {
   status: PlanStatus;
   request_text: string;
   created_at: string;
+}
+
+export type LogMeal = "Breakfast" | "Brunch" | "Lunch" | "Dinner" | "Snack";
+
+export interface LogItem {
+  rec_num: string;
+  name: string;
+  servings: number;
+  calories: number | null;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+}
+
+export interface MealLog {
+  log_id: number;
+  date: string;
+  meal: LogMeal;
+  plan_id: number | null;
+  created_at: string;
+  items: LogItem[];
+}
+
+export type MacroTotals = Record<Macro, number>;
+export type MacroTargets = Record<Macro, number | null>;
+
+export interface DayProgress {
+  date: string;
+  totals: MacroTotals;
+  targets: MacroTargets;
+  logged_meals: string[];
+  unknown_items: string[];
+}
+
+export interface WeekProgress {
+  start: string;
+  end: string;
+  targets: MacroTargets;
+  days: DayProgress[];
+  days_logged: number;
+  average: MacroTotals;
+}
+
+export interface Favorite {
+  rec_num: string;
+  name: string;
+  tags: string[];
+  calories: number | null;
+  protein_g: number | null;
+  allergens: string[] | null;
 }

@@ -2,77 +2,15 @@
 
 Skipped when Postgres is not reachable. The LLM is replaced with a scripted fake,
 so these exercise HTTP -> FastAPI -> Postgres -> agent loop -> Postgres without API calls.
+The database setup and the logged-in `client` fixture live in conftest.py.
 """
 
-import os
 from types import SimpleNamespace
 
-import psycopg
-import pytest
-from alembic import command
-from alembic.config import Config
-from fastapi.testclient import TestClient
-from sqlalchemy import make_url, text
-
-from app.db import SessionLocal, engine
 from app.main import app
 from app.routers.plans import get_llm
-from app.scraper.ingest import load_snapshot
-from app.seed import seed
 
 DAY = "2026-10-27"
-SNAPSHOT = {
-    "date": DAY,
-    "halls": [{"hall_id": 19, "name": "Yahentamitsi Dining Hall"}, {"hall_id": 16, "name": "South Campus"}],
-    "entries": [
-        {"hall_id": 19, "meal": "Lunch", "station": "Grill", "rec_num": "T-CHICKEN"},
-        {"hall_id": 19, "meal": "Lunch", "station": "Grill", "rec_num": "T-RICE"},
-        {"hall_id": 19, "meal": "Lunch", "station": "Pasta", "rec_num": "T-MAC"},
-        {"hall_id": 16, "meal": "Dinner", "station": "Deli", "rec_num": "T-RICE"},
-    ],
-    "items": {
-        "T-CHICKEN": {"name": "Grilled Chicken", "tags": ["halal"], "nutrition": {
-            "serving_size": "4 oz", "calories": 300, "protein_g": 45, "carbs_g": 0, "fat_g": 8,
-            "allergens_raw": "", "ingredients": "Chicken"}},
-        "T-RICE": {"name": "Brown Rice", "tags": ["vegan", "vegetarian"], "nutrition": {
-            "serving_size": "1 cup", "calories": 220, "protein_g": 5, "carbs_g": 45, "fat_g": 2,
-            "allergens_raw": "", "ingredients": "Rice"}},
-        "T-MAC": {"name": "Mac and Cheese", "tags": ["vegetarian", "contains_dairy"], "nutrition": {
-            "serving_size": "1 cup", "calories": 400, "protein_g": 15, "carbs_g": 40, "fat_g": 20,
-            "allergens_raw": "Milk, Wheat", "ingredients": "Pasta, cheese"}},
-    },
-}
-
-
-def _ensure_database() -> None:
-    url = make_url(os.environ["DATABASE_URL"])
-    admin = url.set(database="postgres").render_as_string(hide_password=False).replace("+psycopg", "")
-    with psycopg.connect(admin, autocommit=True, connect_timeout=3) as conn:
-        exists = conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (url.database,)).fetchone()
-        if not exists:
-            conn.execute(f'CREATE DATABASE "{url.database}"')
-
-
-@pytest.fixture(scope="module")
-def client():
-    try:
-        _ensure_database()
-    except psycopg.OperationalError:
-        # CI sets REQUIRE_DB so a broken Postgres service fails the job instead of skipping quietly.
-        if os.environ.get("REQUIRE_DB"):
-            raise
-        pytest.skip("Postgres is not reachable")
-
-    with engine.begin() as conn:
-        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
-    command.upgrade(Config(os.path.join(os.path.dirname(__file__), "..", "alembic.ini")), "head")
-    seed(load_snapshots=False)  # restrictions + demo user
-    with SessionLocal() as session:
-        load_snapshot(session, SNAPSHOT)
-
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
 
 
 class ScriptedLLM:

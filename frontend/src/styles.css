@@ -472,3 +472,114 @@ tr.flagged td {
   background: var(--err-soft);
   color: var(--err);
 }
+
+/* ── Auth ─────────────────────────────────────────────────────────────────── */
+
+.auth {
+  max-width: 420px;
+  margin: 64px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth input {
+  min-width: 0;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+}
+
+/* ── Tracking, favorites, logging ─────────────────────────────────────────── */
+
+.bar-fill.over {
+  background: var(--warn);
+}
+
+.log-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.meal-card h3 .remove {
+  float: right;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+table.week {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+table.week th,
+table.week td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+table.week .num {
+  text-align: right;
+}
+
+table.week tr.current {
+  background: var(--accent-soft);
+}
+
+.favorites {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.favorites li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.favorites .actions {
+  display: flex;
+  gap: 12px;
+}
+
+button.star {
+  border: 0;
+  background: none;
+  padding: 0 6px 0 0;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+button.star.on {
+  color: #d4a017;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
