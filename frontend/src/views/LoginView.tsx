@@ -33,8 +33,14 @@ export function LoginView({ onLoggedIn }: { onLoggedIn: (profile: Profile) => vo
 
   return (
     <div className="auth">
-      <h1>Maryland Meal Planner</h1>
-      <p className="muted">Plan meals from what UMD dining halls are serving, checked against real nutrition data.</p>
+      <section className="auth-hero">
+        <span className="eyebrow">Yahentamitsi · South Campus · 251 North</span>
+        <h1>Eat well in the dining halls.</h1>
+        <p>
+          Tell us your calorie and protein goals, allergens and diet. We build a day of meals from what the dining
+          halls are actually serving, and check every item against the nutrition labels before you see it.
+        </p>
+      </section>
       <form className="planner-form" onSubmit={submit} aria-label={mode === "login" ? "Log in" : "Create account"}>
         <h2>{mode === "login" ? "Log in" : "Create an account"}</h2>
         {mode === "register" && (
