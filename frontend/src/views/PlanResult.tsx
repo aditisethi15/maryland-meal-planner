@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { api } from "../api";
 import type { Hall, Macro, Plan, PlanItem } from "../types";
 
 const STATUS_COPY = {
@@ -28,10 +30,39 @@ function fmt(n: number | null | undefined) {
   return n == null ? "—" : Math.round(n).toLocaleString();
 }
 
-export function PlanResult({ plan, halls }: { plan: Plan; halls: Hall[] }) {
+interface Props {
+  plan: Plan;
+  halls: Hall[];
+  /** Called after the plan is logged as eaten. */
+  onLogged?: () => void;
+}
+
+export function PlanResult({ plan, halls, onLogged }: Props) {
   const hallName = (id: number) => halls.find((h) => h.hall_id === id)?.name ?? `Hall ${id}`;
   const status = STATUS_COPY[plan.status];
   const flagged = new Set((plan.violations ?? []).map((v) => v.rec_num).filter(Boolean));
+  const [logged, setLogged] = useState(Boolean(plan.logged));
+  const [logging, setLogging] = useState(false);
+  const [logError, setLogError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLogged(Boolean(plan.logged));
+    setLogError(null);
+  }, [plan.plan_id, plan.logged]);
+
+  async function logPlan() {
+    setLogging(true);
+    setLogError(null);
+    try {
+      await api.logPlan(plan.plan_id);
+      setLogged(true);
+      onLogged?.();
+    } catch (e) {
+      setLogError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLogging(false);
+    }
+  }
 
   return (
     <section className="plan" aria-label="Meal plan">
@@ -41,6 +72,23 @@ export function PlanResult({ plan, halls }: { plan: Plan; halls: Hall[] }) {
       </div>
 
       {plan.summary && <p className="summary">{plan.summary}</p>}
+
+      {plan.items.length > 0 && (
+        <div className="log-plan">
+          {logged ? (
+            <span className="success">Logged as eaten on {plan.plan_date}. See the Track tab.</span>
+          ) : (
+            <button type="button" className="primary" onClick={logPlan} disabled={logging}>
+              {logging ? "Logging…" : "I ate this — log it"}
+            </button>
+          )}
+          {logError && (
+            <span className="error" role="alert">
+              {logError}
+            </span>
+          )}
+        </div>
+      )}
 
       {plan.totals && (
         <div className="totals">

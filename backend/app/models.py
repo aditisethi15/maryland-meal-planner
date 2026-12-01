@@ -25,6 +25,8 @@ class User(Base):
     user_id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     email: Mapped[str] = mapped_column(String(255), unique=True)
+    # bcrypt hash; never returned by the API.
+    password_hash: Mapped[str | None] = mapped_column(String(100))
     calorie_target: Mapped[int | None] = mapped_column(Integer)
     protein_target: Mapped[int | None] = mapped_column(Integer)
     carb_target: Mapped[int | None] = mapped_column(Integer)
@@ -174,7 +176,13 @@ class MealLog(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
     date: Mapped[date] = mapped_column(Date)
     meal: Mapped[str] = mapped_column(String(20))
+    # Set when the log was created from a saved plan.
+    plan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("meal_plans.plan_id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    items: Mapped[list["MealLogItem"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
 
 
 class MealLogItem(Base):
@@ -185,6 +193,8 @@ class MealLogItem(Base):
     )
     item_id: Mapped[int] = mapped_column(ForeignKey("menu_items.item_id"), primary_key=True)
     servings: Mapped[float] = mapped_column(Numeric(4, 2), default=1)
+
+    item: Mapped[MenuItem] = relationship(lazy="joined")
 
 
 class Favorite(Base):
