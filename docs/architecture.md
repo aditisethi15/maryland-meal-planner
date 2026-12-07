@@ -134,6 +134,10 @@ LLM API keys stay on the backend and are never sent to the browser.
 - **`db`:** runs PostgreSQL 16 and stores its data in a Docker volume.
 - **`scraper`** (optional): runs the daily menu job. It only starts with `docker compose --profile scraper up`.
 
-<!-- TODO (deployment owner): add a "Production" paragraph: host, public URL, how the UI is served
-     and /api is routed, where Postgres runs, HTTPS, and where secrets are stored.
-     Update the diagram too if production adds or removes a component. -->
+**Production:** the app runs on Render at https://maryland-meal-planner.onrender.com/. FastAPI serves the API and the built frontend from the same address. Render provides HTTPS.
+
+Plan requests in production run in the background: `POST /api/plans` returns `202` with a `running` status, and the app checks `GET /api/plans/{plan_id}` until the plan finishes.
+
+<!-- TODO (deployment owner): add where Postgres runs, where secrets are stored, whether the daily
+     scraper runs, and how to redeploy. Update "Data flow" and the diagrams once the code for
+     background plans and serving the frontend is merged. -->
