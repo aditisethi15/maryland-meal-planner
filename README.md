@@ -442,6 +442,24 @@ Your repository README must follow this structure:
 
 ## Deployment
 
+The app is deployed on [Render](https://render.com) (free tier) as one Docker web service plus a managed PostgreSQL database, defined in [`render.yaml`](render.yaml).
+
+- The root [`Dockerfile`](Dockerfile) builds the React frontend, then runs FastAPI, which serves both `/api` and the built UI from one origin. The session cookie and relative `/api` calls therefore need no CORS.
+- On every start the container runs `alembic upgrade head` and `python -m app.seed`, so a new database gets its schema, reference data, the menu snapshots and the demo account automatically.
+- Production settings come from Render environment variables: `ENVIRONMENT=production`, a generated `SECRET_KEY`, `COOKIE_SECURE=true`, and `DATABASE_URL` from the Render database. `NRP_API_KEY` and `DEMO_PASSWORD` are entered by hand.
+
+**Test account:** `demo@terpmail.umd.edu` with the password set in `DEMO_PASSWORD`.
+
+**Deploy it yourself**
+
+1. Render only connects to GitHub, GitLab.com or Bitbucket, so push this repo to one of them (a private repo works).
+2. In Render: **New → Blueprint**, pick the repo, and enter `NRP_API_KEY` and `DEMO_PASSWORD` when asked.
+3. Render builds the image, creates the database, and serves the app at `https://<service-name>.onrender.com`. Each push to the connected branch redeploys.
+
+The free web service sleeps after 15 minutes without traffic and takes about a minute to wake up, so open the site shortly before a demo. Render's free database expires 30 days after it is created.
+
+To try the production image locally: `docker build -t mealplanner-prod .`, then run it with `DATABASE_URL` pointing at a Postgres database.
+
 ## Testing
 
 ## Evaluation

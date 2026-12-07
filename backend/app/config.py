@@ -44,6 +44,20 @@ class Settings(BaseSettings):
     # Password for the seeded demo account (demo@terpmail.umd.edu).
     demo_password: str = "terrapin-demo"
 
+    # Directory of the built frontend (frontend/dist). Set in the production image so one
+    # service serves both the UI and /api; unset in development, where Vite serves the UI.
+    static_dir: str | None = None
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _use_psycopg_driver(cls, value):
+        # Hosts such as Render hand out postgres:// or postgresql:// URLs; SQLAlchemy needs the driver.
+        if isinstance(value, str):
+            for prefix in ("postgres://", "postgresql://"):
+                if value.startswith(prefix):
+                    return "postgresql+psycopg://" + value[len(prefix):]
+        return value
+
     @field_validator("secret_key", "demo_password", mode="before")
     @classmethod
     def _blank_means_default(cls, value, info):

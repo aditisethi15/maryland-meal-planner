@@ -1,5 +1,8 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.config import DEV_SECRET_KEY, get_settings
 from app.routers import auth, favorites, logs, menus, plans, profile
@@ -29,3 +32,9 @@ app.include_router(favorites.router)
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# In production the built frontend is served from the same origin as the API, so the session
+# cookie and relative /api calls work with no CORS. Mounted last so /api routes win.
+if settings.static_dir and Path(settings.static_dir).is_dir():
+    app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="frontend")
