@@ -1,597 +1,471 @@
-# CMSC389A Modern Software Development with GenAI, Fall 2026, Final Project
+# Maryland Meal Planner
 
----
+Maryland Meal Planner helps University of Maryland students plan meals from real dining hall menus. An LLM agent suggests a plan, and ordinary Python code checks it against the student's nutrition targets, allergens and diet before it can be marked **verified**.
 
-## 1. Overview
-
-The final project is a team-based software engineering project in which you will design, implement, test, secure, and deploy an AI-powered application. Over roughly nine weeks you will take a system from a written proposal to a running, publicly reachable deployment, and then defend it in a live demo.
-
-The project should demonstrate that you can integrate LLMs and AI agents into a substantial software system — not that you can build a chatbot or call an LLM API.
-
-> **The goal is not to build the most sophisticated AI model. The goal is to engineer a reliable software system that uses AI effectively.**
-
-Everything this course has covered — RAG, tool calling, agentic workflows, MCP, full-stack development, databases, testing, security, Git/GitLab, Docker, and CI/CD — exists in this project for a reason. You are being graded on engineering, not on how impressive your idea sounds.
-
-### What counts as an acceptable project
-
-- AI is **one component** of a larger software system that also has a real frontend, backend, database, and deployment story.
-- The AI does something the rest of your system can act on: retrieve, plan, call tools, produce structured output.
-- Your system can tell when the AI is wrong, and does something about it.
-- You can show, with numbers, that it works.
-
-### What is **not** sufficient
-
-- A prompt box that forwards text to an LLM and prints the reply.
-- A RAG chatbot over a folder of PDFs, with nothing built on top of the answers.
-- A project where the "database" is a JSON file.
-- A project that only runs on your laptop.
-- A polished UI wrapped around an AI component that was never evaluated.
-
----
-
-## 2. Learning Objectives
-
-By the end of this project you should be able to:
-
-- Design a nontrivial software system and justify its architecture.
-- Build and deploy a full-stack application.
-- Design and use a relational database.
-- Integrate LLM APIs into application code.
-- Implement RAG and/or tool calling.
-- Build an agentic workflow that plans, acts, and verifies.
-- Evaluate AI-generated results quantitatively.
-- Write automated tests at the unit, API, and behavioral level.
-- Identify and mitigate security threats, including prompt injection.
-- Containerize and deploy an application with CI/CD.
-- Use Git/GitLab as a collaborating team, not as a backup drive.
-- Document architectural and engineering decisions for another engineer.
-
----
-
-## 3. Team Requirements
-
-- **Teams of 2 students are recommended.**
-- **Teams of 3 are allowed only for projects that are genuinely large and challenging**, and only with instructor approval at the proposal stage. A 3-person team is held to a visibly larger scope than a 2-person team.
-- Solo projects are not the default. Talk to the instructor before assuming one.
-
-Every student must have **identifiable ownership** of part of the system. A typical split:
-
-| Student | Primary responsibility |
-| ------- | ---------------------- |
-| A       | Frontend + UX          |
-| B       | Backend + database     |
-| C       | AI/agent + evaluation  |
-
-These roles are a starting point, not a wall. The actual requirement is:
-
-> Every student must contribute substantial code and participate in design, testing, and documentation.
-
-Your Git history must show that participation. Commit count alone is **not** the measure — a hundred one-line commits is not contribution, and one well-structured merge request can be. Each student also submits an individual contribution statement with the final deliverables.
-
----
-
-## 4. Timeline and Milestones
-
-| Milestone | What is due | Date |
-| --- | --- | --- |
-| **M1 — Proposal** | Finalized written proposal, approved by the instructor | **Friday, October 2, 2026** |
-| **M2 — Vertical prototype** | End-to-end system running, however thin | **Thursday, October  29, 2026** |
-| **M3 — Feature complete** | Core functionality done; testing/evaluation/security underway | **Thursday, November 19, 2026** |
-| **Final submission** | Deployed system, repository, documentation, evaluation, report | **Tuesday, December 1, 2026** |
-| **Demo** | Live presentation to the class | Final week — schedule announced in class |
-
-Your proposal must be **finalized before October 2**, which means drafts and revisions happen during the last week of September. Start early; a proposal that arrives on October 2 with no prior discussion will usually need changes.
-
-### M2 — Vertical prototype (October 29)
-
-By this date the system must already work end-to-end:
-
-```text
-UI → Backend → Database → AI → Response
-```
-
-Functionality can be very limited. A single page, a single endpoint, a single table, and one real LLM call is enough — as long as a request genuinely travels the whole path.
-
-This milestone exists to stop teams from spending a month building infrastructure with nothing running. If you are still "setting things up" on October 15, you are behind.
-
-### M3 — Feature complete (November 19)
-
-Core functionality is done. The remaining three weeks go to:
-
-- testing
-- AI evaluation
-- security analysis and mitigation
-- reliability and error handling
-- UI polish
-- deployment
-
-### Final (December 1)
-
-Deployed system, GitLab repository, documentation, evaluation results, final report, and demo materials. Note that **Thanksgiving break falls in the week before the deadline (November 25–29)** — do not plan to do real work that week.
-
-**Milestone policy:** M1–M3 are required and graded satisfactory/unsatisfactory. Each missed or unsatisfactory milestone costs 5 points from your final project grade. They exist so you get feedback while feedback is still useful.
-
----
-
-## 5. What Counts as an AI Project?
-
-The distinction that matters:
-
-> **AI is part of a software system, not the entire software system.**
-
-| Too simple | Good project |
-| --- | --- |
-| Chatbot that answers questions about a PDF | AI incident-response system that investigates logs, Git history, and deployment data and produces a verified diagnosis |
-| RAG chatbot over a collection of PDFs | Research assistant that retrieves papers, compares claims, and verifies citations against the source text |
-| Upload a CSV, ask ChatGPT questions about it | AI data analyst that generates SQL, executes it, validates the results, and produces visualizations |
-| "Summarize my meeting notes" | Meeting system that extracts decisions and action items, stores them, and creates tracked tasks you can query months later |
-
-See **[project-ideas.md](project-ideas.md)** for worked examples. You are not restricted to that list — original ideas are encouraged, and the list is there to calibrate scope and ambition.
-
----
-
-## 6. Project Requirements
-
-### 6.1 Frontend
-
-- React with TypeScript.
-- A real interface with multiple views, not a single textarea.
-- Handles loading, error, and partial-result states — AI calls are slow and sometimes fail, and your UI has to say so.
-
-### 6.2 Backend
-
-- FastAPI (Python), or an equivalent API framework approved at the proposal stage.
-- A REST API or equivalent, with a documented set of endpoints.
-- Application logic lives here. The frontend must not call the LLM provider directly.
-
-### 6.3 Database
-
-- PostgreSQL or MySQL.
-- Real schema design: tables, keys, relationships, indexes where they matter, and migrations.
-- Storing application state in JSON files instead of the database does not satisfy this requirement.
-
-Document your schema in your README.
-
-### 6.4 AI / LLM
-
-The project must meaningfully use one or more of:
-
-- an LLM
-- RAG
-- tool calling
-- an AI agent
-- structured generation
-- embeddings / vector search
-
-But:
-
-> **A simple "prompt → LLM → response" application is insufficient.**
-
-### 6.5 Agents and Tools
-
-Your AI system must have at least **3 meaningful tools** that let it interact with data or external systems. Examples:
-
-```text
-search_database()
-get_user_information()
-run_analysis()
-search_documents()
-create_ticket()
-run_tests()
-inspect_repository()
-get_deployment_history()
-send_notification()
-```
-
-A tool is **meaningful** when:
-
-> It performs an operation that cannot be replaced by simply including the same information in the prompt.
-
-A "tool" that returns a hardcoded string, or that returns data you already pasted into the system prompt, does not count. Tools that query your database, hit an external API, run a computation, or change system state do.
-
-Your proposal must list your tools and what each one does.
-
-### 6.6 AI Reliability — *"What happens when the AI is wrong?"*
-
-This is the requirement we care about most, and the one most projects underestimate.
-
-Every project must implement **at least one mechanism for detecting or mitigating incorrect AI output**, and must be able to demonstrate it working. Acceptable mechanisms include:
-
-- schema validation on structured output
-- citation verification against source documents
-- test execution against generated code
-- human approval before a consequential action
-- confidence thresholds with escalation
-- tool-result validation
-- consistency checking across multiple generations
-- rule-based verification
-- retrieval quality evaluation
-
-Build this:
-
-```text
-LLM
- ↓
-Generate SQL
- ↓
-Validate SQL
- ↓
-Execute
- ↓
-Check result
- ↓
-Return answer
-```
-
-Not this:
-
-```text
-LLM
- ↓
-Trust answer
-```
-
-A good heuristic while you design: **your project should contain something that fails if the AI is wrong.** If a wrong answer from the model produces no visible consequence anywhere in your system, you have not built a reliability mechanism — you have built a text box.
-
-### 6.7 Evaluation
-
-You must define **at least one quantitative evaluation metric** and report results on a test dataset or a set of test scenarios. Candidates:
-
-- accuracy
-- hallucination rate
-- retrieval precision / recall
-- task completion rate
-- tool-selection accuracy
-- code-generation success rate
-- classification accuracy
-- response time
-- cost per request
-- human satisfaction ratings
-
-**This does not need to be a research project.** 20–50 carefully constructed test cases is a reasonable target. What matters is that the cases are real, that you built them deliberately, and that the number you report means something.
-
-Report your results in your README and in your final report, and explain what the number does *not* tell you.
-
-### 6.8 Testing
-
-Automated tests are required at three levels:
-
-**Backend**
-- unit tests for business logic
-- API tests for endpoints
-- database tests
-
-**Frontend**
-- at least some component or integration tests
-
-**AI**
-- evaluation/test cases for AI behavior (these overlap with §6.7)
-
-You must also be able to answer, in your documentation:
-
-> What kinds of failures are caught by your tests?
-
-Tests must run in CI.
-
-### 6.9 Security
-
-Identify the threats relevant to *your* application and address them. Common ones:
-
-- authentication and authorization
-- SQL injection
-- XSS
-- CSRF
-- **prompt injection**
-- sensitive information disclosure
-- insecure tool execution
-- excessive agent permissions
-- API key protection
-- malicious uploaded documents
-
-**Prompt injection analysis is mandatory for any project involving agents or RAG** — which means nearly all of them. You must demonstrate **at least one concrete attack against your own system and your mitigation for it.** Show the attack input, what it did before the mitigation, and what it does after.
-
-Authentication and authorization are required. An agent with tools must not be able to reach data the current user is not allowed to see.
-
-### 6.10 Architecture
-
-Produce an architecture diagram, for example:
-
-```text
-                  ┌───────────────┐
-                  │ React/TS UI   │
-                  └───────┬───────┘
-                          │
-                          ▼
-                  ┌───────────────┐
-                  │    FastAPI    │
-                  └───────┬───────┘
-                          │
-              ┌───────────┼───────────┐
-              ▼           ▼           ▼
-          PostgreSQL     Agent      External API
-                          │
-                  ┌───────┼───────┐
-                  ▼       ▼       ▼
-                Tool 1  Tool 2  Tool 3
-```
-
-As a rule of thumb: if component A sends messages to component B, draw an arrow from A to B.
-
-Alongside the diagram, explain your components, data flow, AI architecture, database architecture, external services, authentication, and deployment.
-
-### 6.11 Docker
-
-```text
-docker compose up
-```
-
-must start your frontend, backend, and database. Document any setup steps (environment variables, seed data, migrations) in your README.
-
-This is not optional — it is how your project gets graded without a two-hour setup session.
-
-### 6.12 CI/CD
-
-Configure GitLab CI to run on push:
-
-```text
-git push
-   ↓
-CI
-   ├── lint
-   ├── tests
-   ├── build
-   └── security checks
-```
-
-Automated deployment is encouraged but not required. A reproducible build is.
-
-### 6.13 Deployment
-
-A deployed, reachable version of your application is required. You choose the infrastructure:
-
-- UMD VM
-- a cloud VM
-- Render, Railway, Fly.io
-- AWS, Azure, GCP
-- any other platform approved at the proposal stage
-
-The requirement is simply:
-
-> The instructor and TAs must be able to access and evaluate the application without reproducing your entire development environment.
-
-Keep costs in mind and use free tiers where you can. If your deployment needs credentials to log in, provide a test account.
-
----
-
-## 7. Project Proposal
-
-**Due: Friday, October 2, 2026. Maximum 3 pages.**
-
-Do not spend four weeks building the wrong thing. The proposal is where scope gets fixed, and it is where the instructor can still save you.
-
-### Audience
-
-Write for a technical reader who may not know your domain. If you are building a security tool, assume your reader can code but has never written a static analyzer. As you write each section, ask what questions a reader would have — and answer them there, rather than leaving them to ask you later. Too much detail is better than too little, but do not explain what an API is.
-
-### Required contents
-
-1. **Project name**
-2. **Team members** — and whether you are a team of 2 or 3
-3. **Problem statement** — what problem, for whom, and why it is worth solving
-4. **Target users**
-5. **Pitch** — 1–2 clear sentences on what the system does and who benefits. No implementation details, no programming languages. This is your first impression; write it last and rewrite it twice.
-6. **Why AI is necessary or useful here** — what breaks if you remove the AI?
-7. **Main features** — 5–10 specific actions a user can complete. Each should stand alone and say *what* the user can do, not *how*. Write "Users can compare two research papers," not "Users can click the compare button to open a side-by-side view." Scope this list against the nine weeks you actually have.
-8. **AI architecture** — retrieval, prompting, agent loop, structured output, and where verification happens
-9. **Tools** — your 3+ tools, what each does, and why each is meaningful under §6.5
-10. **Database design** — tables and relationships
-11. **Technology stack** — and, for each major component, why that choice given your team's skills
-12. **Reliability plan** — what happens when the AI is wrong (§6.6)
-13. **Evaluation plan** — your metric, how you will build test cases, and what result would count as success
-14. **Security considerations** — including your prompt injection threat model
-15. **Risks** — at least three things that could go wrong, each with a plan: how you would resolve it, the expected schedule impact, and how you would adjust. "Ask the instructor for help" is a legitimate plan for one risk, not for all three.
-16. **Teamwork** — one concrete way you will reduce friction across your development environments (and why it fits your team), plus how you will divide the work. Assign pieces of the project, not individual methods.
-17. **Timeline** — your own task breakdown against the four milestones in §4, with at least two tasks per week
-
-Scheduling is genuinely hard and you will not stick to your schedule perfectly. That is expected and is not graded as a failure. What is graded is whether the schedule is balanced and whether you adjusted it honestly as things changed.
-
----
-
-## 8. Git and GitLab Requirements
-
-- A GitLab repository, instructor created and shares it with you and TAs
-- Meaningful commit messages and history
-- Feature branches (or an equivalent documented workflow)
-- Merge requests — **at least one MR reviewed by another team member for each major feature**
-- Issue tracking used for real work
-- `README.md` (see §9)
-- `.gitignore`
-- `.env.example` documenting every environment variable
-- **No API keys, credentials, or secrets committed — ever.** If you commit one, rotate it immediately and say so in your final report.
-
-Merge request review is where the collaborative engineering actually happens. Reviewing your teammate's code is part of your grade, not a favor you do them.
-
----
-
-## 9. Documentation
-
-Your repository README must follow this structure:
-
-```text
-# Project Name
+> **Allergy warning:** This is a class project, not medical advice. "Verified" means a plan passed our checks using saved UMD data. It doesn't guarantee that food is allergen-free. Check with dining hall staff if you have an allergy.
 
 ## Team Members
 
+- Aditi Sethi
+- Kaavya Radhakrishnan
+
 ## Problem
+
+UMD posts dining hall menus and nutrition labels online, but planning a day of meals still means comparing hundreds of items across three halls. Students also have to add up nutrition and check every label for allergens. This is hardest for students with allergies, dietary restrictions or specific nutrition goals.
+
+An LLM can turn a request like "high protein, and I'm at South Campus for lunch" into a meal plan. But it can also invent menu items, add numbers incorrectly or miss an allergen. Our system lets the LLM choose food, while separate code checks the rules.
 
 ## Features
 
+Users can:
+
+- Create an account, log in and log out.
+- Set calorie, protein, carb and fat targets.
+- Save allergens and dietary restrictions, including vegan, vegetarian, halal, no pork and no alcohol.
+- Browse saved menus by date, dining hall and meal, with nutrition and allergen information, and filter them by dietary tag.
+- Request a full-day or single-meal plan and describe their preferences in plain English.
+- See whether a plan passed every check, what problems remain, and which earlier attempts were rejected and why.
+- View past plans.
+- Save favorite foods, which the AI agent can look up when planning.
+- Log menu items or a whole saved plan, and delete log entries.
+- Track daily and weekly nutrition.
+
 ## Architecture
+
+If component A sends messages to component B, the arrow goes from A to B. Responses aren't drawn.
+
+```text
+                    +---------------+
+                    |  React/TS UI  |
+                    +-------+-------+
+                            |
+                            v
+                    +---------------+
+                    |    FastAPI    |
+                    +-------+-------+
+                            |
+            +---------------+---------------+
+            v                               v
+       PostgreSQL                       AI Agent
+                                            |
+                    +-----------------------+-----------------------+
+                    v                       v                       v
+               Query tools              Plan tools               LLM API
+              search_menu               check_plan          (NRP or Anthropic)
+              get_nutrition             submit_plan
+              get_favorites                 |
+                    |                       v
+                    v                   Verifier
+               PostgreSQL          (plain Python, no LLM)
+            (same database)
+
+
+Menu data (loaded separately from user requests):
+
+    Scraper -----> nutrition.umd.edu
+       |
+       v
+    JSON snapshots <----- Seed script -----> PostgreSQL
+```
+
+The browser only talks to our API, never directly to an LLM. FastAPI handles login, application logic and saving data. Before each planning run, it loads the user's targets and restrictions, plus the relevant menu. The verifier checks plans against that data.
+
+UMD's website isn't contacted during user requests. Someone runs the scraper to save a day's menu as a JSON file, and the seed script loads the saved files into PostgreSQL when the backend starts. All application state is stored in PostgreSQL.
+
+See [docs/architecture.md](docs/architecture.md) for more about the components, data flow, authentication and external services.
 
 ## Technology Stack
 
+| Part | Technology | Why we use it |
+|---|---|---|
+| Frontend | React 18, TypeScript, Vite | Reusable views and type checking |
+| Backend | Python 3.12, FastAPI, Pydantic | Input validation and automatic API docs. The API, agent and verifier can share Python code. |
+| Database | PostgreSQL 16, SQLAlchemy, Alembic | Relational data, plus arrays and JSONB for labels and plan history. Alembic manages schema changes. |
+| AI | NRP gateway (`gpt-oss` by default) or Anthropic | Both providers use the same agent loop, tools and verifier. |
+| Scraping | HTTPX, Beautiful Soup | Download and parse UMD's HTML pages |
+| Login | bcrypt, PyJWT | Password hashing and signed sessions |
+| Testing | pytest, Vitest, React Testing Library | Backend and frontend tests |
+| Linting | Ruff, TypeScript | Python linting and frontend type checking |
+| Infrastructure | Docker Compose, GitLab CI | Repeatable local setup and automated checks |
+
 ## AI Architecture
+
+The agent uses **tool calling** and **structured plan submissions**. It doesn't use RAG or embeddings. Menu data is already structured, so SQL can search it directly.
+
+```text
+Load the user's targets and restrictions, plus the menu
+        |
+        v
+LLM searches for food and can check drafts  <-------+
+        |                                           |
+        v                                           |
+LLM calls submit_plan                               |
+        |                                           |
+        v                                           |
+Server checks the format and runs the verifier      |
+        |                                           |
+        +-- problems found, attempts remain --------+
+        |
+        v
+Save the result and show its status
+```
+
+1. The LLM receives the planning rules, date, meals, dining halls, targets, restrictions and the student's request. It must use tools to find food because the full menu isn't in the prompt.
+2. It searches the menu and can check drafts. The verifier calculates the totals, so the LLM doesn't need to do the math.
+3. When the LLM calls `submit_plan`, the server always runs the verifier. If a plan fails, the LLM gets the list of problems and can try again.
+4. By default, the agent is limited to 14 LLM turns and 3 correctly formatted submissions. Badly formatted submissions return an error. They use a turn, but don't count as one of the three submissions.
+
+### What happens when the AI is wrong?
+
+| What the verifier checks | Rule |
+|---|---|
+| Menu | Each item must be served at that hall, for that meal, on that date. |
+| Allergens | Both nutrition labels and menu icons are checked. Missing allergen information is treated as unsafe for users with an allergen restriction, including no pork or no alcohol, and for users who choose halal. |
+| Diet | Vegan and vegetarian items need a matching menu tag. Halal items need a halal tag, or a vegan or vegetarian tag with no pork or alcohol listed. |
+| Nutrition targets | If set, calorie, carb and fat targets must be within 10%. Protein must reach at least 90% of its target and can go over. |
+| Nutrition data | Items with missing calories or macros are rejected. So are items with more than 1,500 kcal or 90 g of protein per serving, which are likely whole-recipe labels. |
+| Plan structure | Requested meals can't be missing, repeated or empty, and extra meals aren't allowed. Each meal can have up to 6 items, with 1–3 whole servings of each. |
+
+For a single meal, the verifier uses part of the daily targets: breakfast 25%, lunch 35%, and brunch or dinner 40%.
+
+| Result | What the user sees |
+|---|---|
+| `verified` | A plan that passed every check |
+| `best_effort` | The plan with the fewest problems, with ties decided by how close it is to the targets. It's labeled as unverified, and its problems are listed. |
+| `failed` | An explanation that no correctly formatted plan was submitted |
+
+The app saves every correctly formatted submission, including rejected ones, and a summary of the agent's tool calls. If the LLM service fails, the app shows an error and doesn't save a plan.
 
 ## Tools
 
+The agent has five tools. The server sets the user and plan date, so the LLM can't change them. None of the tools can change the database. After the agent finishes, the API saves the result.
+
+| Tool | What it does | Why it can't just be part of the prompt |
+|---|---|---|
+| `search_menu` | Searches the requested meals on the selected date by name, hall or station, and can sort by nutrition. By default, it leaves out items that don't fit the user's restrictions or have unusable nutrition data. | It searches live database records. A day's menu has over 1,600 entries in our saved data. |
+| `get_nutrition` | Gets nutrition, allergens and ingredients for specific items. | It looks up exact facts for the items the agent is considering. |
+| `get_favorites` | Finds the user's favorites on the relevant menu and marks which ones fit their restrictions. | It combines private user data with that day's menu. |
+| `check_plan` | Calculates a draft's totals and lists any problems. | It runs code on a plan that didn't exist when the prompt was written. |
+| `submit_plan` | Submits a final plan for the server to verify. | It controls whether the plan is accepted, sent back for changes, or returned as unverified. |
+
 ## Database
+
+The app uses 13 PostgreSQL tables, plus Alembic's version table. In this list, PK means primary key and FK means foreign key.
+
+```text
+users                 user_id PK, name, email UNIQUE, password_hash,
+                      calorie_target, protein_target, carb_target, fat_target, created_at
+dietary_restrictions  restriction_id PK, code UNIQUE, name, type (allergen | diet)
+user_restrictions     PK (user_id FK, restriction_id FK)
+
+dining_halls          hall_id PK (UMD's location number), name
+menu_items            item_id PK, rec_num UNIQUE, name, dietary_tags[]
+nutrition             item_id PK/FK, serving_size, calories, protein_g, carbs_g, fat_g,
+                      allergens[], allergens_raw, ingredients, scraped_at
+menu_entries          menu_entry_id PK, item_id FK, hall_id FK, date, meal, station
+
+meal_plans            plan_id PK, user_id FK, plan_date, scope, request_text, status,
+                      summary, totals JSONB, violations JSONB, trace JSONB, created_at
+meal_plan_items       plan_item_id PK, plan_id FK, item_id FK, hall_id FK, meal, servings
+plan_attempts         attempt_id PK, plan_id FK, attempt_no, plan_json JSONB,
+                      violations JSONB, passed
+
+meal_logs             log_id PK, user_id FK, date, meal, plan_id FK (optional), created_at
+meal_log_items        PK (log_id FK, item_id FK), servings
+favorites             PK (user_id FK, item_id FK)
+```
+
+**Relationships**
+
+- Users and dietary restrictions have a many-to-many relationship, as do users and favorite items.
+- A menu item has at most one nutrition record. It can have many menu entries because it may be served on different dates or at different halls, meals or stations.
+- Each user can have many plans and meal logs. Each plan has its own items and attempts, and a meal log can link to the plan it came from.
+
+**Design choices**
+
+- `menu_entries` can't contain duplicates of the same item, hall, date, meal and station. It's indexed by `(date, hall_id, meal)` for menu searches.
+- Indexes on `meal_plans (user_id, created_at)`, `meal_logs (user_id, date)` and `meal_logs (plan_id)` support plan history, tracking and checking whether a plan has already been logged.
+- If `nutrition.allergens` is `NULL`, the allergens are **unknown**. An empty list means the label didn't list any allergens we recognize.
+- A database rule requires logged servings to be greater than zero.
+
+Schema changes are in [backend/alembic/versions/](backend/alembic/versions/).
 
 ## Installation
 
+You'll need Git and Docker with Docker Compose. To create AI plans, you'll also need an NRP or Anthropic API key. The rest of the app works without one.
+
+1. Clone the repository using its GitLab URL:
+
+   ```bash
+   git clone <repository-url>
+   cd final-project-asethi15-kradhak1
+   ```
+
+2. Create your settings file:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Add your LLM settings to `.env`. Never commit this file.
+
+   For NRP (default):
+
+   ```dotenv
+   LLM_PROVIDER=nrp
+   LLM_MODEL=gpt-oss
+   NRP_API_KEY=your-key
+   ```
+
+   For Anthropic:
+
+   ```dotenv
+   LLM_PROVIDER=anthropic
+   LLM_MODEL=claude-opus-5-5
+   ANTHROPIC_API_KEY=your-key
+   ```
+
+   The provider and model must match. For example, a Claude model won't work with `LLM_PROVIDER=nrp`.
+
+These are the main settings. [.env.example](.env.example) lists them all.
+
+| Setting | Purpose |
+|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database login and name. Use a strong password for any deployment. |
+| `SECRET_KEY` | Signs login sessions. It can be blank for local development. The app won't start with the development key when `ENVIRONMENT=production`. |
+| `ENVIRONMENT`, `COOKIE_SECURE` | For an HTTPS deployment, use `production` and `true`. |
+| `DEMO_PASSWORD` | Password for the demo account. It's applied each time the backend starts. |
+| `CORS_ORIGINS` | Websites allowed to call the API directly from a browser |
+| `PLAN_MAX_SUBMISSIONS`, `PLAN_MAX_TURNS`, `LLM_TIMEOUT` | Agent limits and, for NRP, the response timeout |
+| `DB_PORT`, `BACKEND_PORT`, `FRONTEND_PORT` | Ports used on your computer |
+
 ## Running Locally
+
+From the project folder, run:
+
+```bash
+docker compose up --build
+```
+
+This starts PostgreSQL, the backend and the frontend. The backend automatically updates the database schema, creates the demo account and loads the saved menus.
+
+| What | Address |
+|---|---|
+| App | http://localhost:5173 |
+| API docs | http://localhost:8000/docs |
+| Health check | http://localhost:8000/api/health |
+
+**Demo login:** `demo@terpmail.umd.edu` / `terrapin-demo` (unless you changed `DEMO_PASSWORD`)
+
+The repository includes menus for **October 27, November 30, December 1 and December 2, 2026**. Choose one of these dates to create a plan.
+
+**If something doesn't work:**
+
+- **A port is already in use:** change `FRONTEND_PORT`, `BACKEND_PORT` or `DB_PORT` in `.env`. Use the new ports in the addresses above.
+- **Plans return a 503 error:** add the API key for your chosen provider, then run `docker compose up -d --force-recreate backend`.
+- **You want to start over:** `docker compose down` stops the app and keeps its data. `docker compose down -v` also **permanently deletes the local database**.
+
+### Add another menu date
+
+With the app running, replace the example date and run:
+
+```bash
+docker compose exec backend python -m app.scraper 2026-12-03
+docker compose exec backend python -m app.seed
+docker compose cp backend:/app/data/snapshots/2026-12-03.json backend/data/snapshots/
+```
+
+The first two commands download the menu and load it into the database. The last one copies the file to your computer, so it's included the next time you build the backend.
+
+### API endpoints
+
+Full request and response details are in the API docs.
+
+| Method | Path | Login required | Purpose |
+|---|---|---|---|
+| GET | `/api/health` | No | Check that the API is running |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | No | Manage the login session |
+| GET | `/api/halls`, `/api/menu/days`, `/api/menu` | No | Browse halls, available dates and menus |
+| GET | `/api/restrictions` | No | List allergen and diet options |
+| GET, PUT | `/api/me` | Yes | View or update the user's profile |
+| POST, GET | `/api/plans` | Yes | Create a plan or list past plans |
+| GET | `/api/plans/{plan_id}` | Yes | View a plan |
+| POST | `/api/plans/{plan_id}/log` | Yes | Log a plan as eaten |
+| POST, GET | `/api/logs` | Yes | Add meal logs or view a day's logs |
+| DELETE | `/api/logs/{log_id}` | Yes | Delete a meal log |
+| GET | `/api/progress`, `/api/progress/week` | Yes | View daily or weekly nutrition |
+| GET | `/api/favorites` | Yes | List favorites |
+| PUT, DELETE | `/api/favorites/{rec_num}` | Yes | Add or remove a favorite |
 
 ## Deployment
 
+> **Status: In progress.** The public URL, hosting details and test login will be added once deployment is finished.
+
+<!-- TODO (deployment): replace the status note with the public URL, test account, host, how the UI
+     is served and /api is routed, where Postgres runs, HTTPS, where secrets are stored and how to
+     redeploy. Update docs/architecture.md and Limitations too. -->
+
+The current Docker Compose setup is for local development. A public deployment needs to:
+
+- Use HTTPS, with `ENVIRONMENT=production` and `COOKIE_SECURE=true`.
+- Have a random `SECRET_KEY`, a strong database password and a `DEMO_PASSWORD` chosen for that deployment.
+- Keep API keys and other secrets out of the repository.
+- Keep PostgreSQL off the public internet.
+- Serve a production build of the frontend and route `/api` to the backend. The current frontend container runs Vite's development server.
+- Allow enough time for plan requests, which make several LLM calls.
+
 ## Testing
+
+There are **66 backend tests** and **5 frontend tests**. They use scripted LLM responses, so they don't need an API key or make paid API calls. They test how our code handles AI responses, not how well a real LLM plans meals. That's what the [evaluation](#evaluation) is for.
+
+### What kinds of failures are caught by your tests?
+
+| Tests | Level | Failures caught |
+|---|---|---|
+| `test_checker.py` (14) | Unit | Unsafe or unknown allergens, invented or unavailable food, diet conflicts, missed targets, invalid servings, bad nutrition data and incorrect plan structure |
+| `test_planner.py` (6) | AI behavior with scripted responses | Errors in retries, submission limits, choosing the closest plan, or handling bad formats, refusals and missing submissions. Also catches requests that could break out of their `<user_request>` tags. |
+| `test_nrp.py` (9) | LLM client | Errors translating messages and tool calls for NRP, or handling malformed arguments, refusals and service errors |
+| `test_scraper.py` (4) | Unit | Errors reading saved UMD pages, including treating unknown allergens as "none" |
+| `test_api.py` (5) | API and database | Errors reading menus, validating profiles, or creating, retrying and saving plans |
+| `test_auth.py` (22) | Unit, API and database | Unprotected routes; forged, expired or unsigned sessions; password-hashing, registration and login errors; and different login errors that reveal whether an account exists |
+| `test_logs.py` (6) | API and database | Tracking and favorites errors, logging a plan twice, and access to another user's data, including through the agent's favorites tool |
+| `LoginView.test.tsx` (3) | Frontend component | Broken login, error messages or registration form |
+| `PlanResult.test.tsx` (2) | Frontend component | Verified and unverified plans displayed incorrectly |
+
+These tests don't catch poor real-model choices, changes to UMD's live website, problems that only appear in a deployed app, or bugs in full browser workflows.
+
+### Run the tests
+
+**Backend:** you'll need Python 3.12. From the project folder, run:
+
+```bash
+docker compose up -d db
+cd backend
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+REQUIRE_DB=1 pytest -v
+ruff check .
+```
+
+The tests create a separate `mealplanner_test` database and **reset it on each run**. With `REQUIRE_DB=1`, the tests fail if PostgreSQL isn't available. Without it, database tests are skipped.
+
+If you changed the database login or port, set `TEST_DATABASE_URL` before running the tests. Always use a separate test database, because **its data will be deleted**:
+
+```bash
+export TEST_DATABASE_URL=postgresql+psycopg://USER:PASSWORD@localhost:PORT/mealplanner_test
+```
+
+**Frontend:** you'll need Node.js 20. From the project folder, run:
+
+```bash
+cd frontend
+npm ci
+npx tsc -b
+npm test
+npm run build
+```
+
+### CI
+
+[GitLab CI](.gitlab-ci.yml) runs for merge requests and updates to `main`. Pushes to a branch without a merge request don't start a pipeline. CI is set up to run:
+
+1. **Lint:** Ruff and TypeScript checks
+2. **Tests:** all backend tests with PostgreSQL, plus the frontend tests
+3. **Build:** a production build of the frontend
+4. **Security:** GitLab's code security scan (SAST) and secret detection
 
 ## Evaluation
 
+> **Status: Not run yet. There are no results to report.** Passing automated tests doesn't show how well a real LLM performs.
+
+<!-- TODO (evaluation): replace the status note with the actual setup, results, failures and what
+     the results don't show. Include the model, date, number of cases and how to reproduce them.
+     Report poor results too. Update Limitations with what we learn. -->
+
+**Our plan:** run 20–50 test cases covering different menu dates, full-day and single-meal plans, nutrition targets, allergens, diets and difficult combinations.
+
+| Metric | What it measures |
+|---|---|
+| **Constraint satisfaction rate** (main metric) | Percentage of all test cases that end with a plan passing every verifier rule |
+| Violations by type | Which rules fail most often |
+| Response time | How long users wait |
+
+We'll compare the full system with a version where `check_plan` and verifier feedback are turned off, then check both sets of plans afterward. First attempts from the full system aren't a fair comparison because the LLM can use `check_plan` before submitting.
+
+**What these metrics won't show:** whether a meal is appealing, follows preferences the verifier doesn't check, or is medically appropriate. They also can't show whether UMD's data is correct. The same rules guide and score the full system, so a high score wouldn't prove that those rules cover everything that matters.
+
 ## Security
+
+| Threat | Protection |
+|---|---|
+| Stolen passwords | Passwords are hashed with bcrypt, and the API never returns the hashes. |
+| Forged or stolen sessions | Sessions are signed and expire after 7 days by default. `HttpOnly` cookies keep page scripts from reading them. With `COOKIE_SECURE=true`, they're only sent over HTTPS. |
+| Access to another user's data | Private routes get the user from their session, and data queries are limited to that user. Requesting another user's plan or meal log returns the same 404 error as one that doesn't exist. |
+| Discovering accounts through login | An unknown email and a wrong password give the same error, and both run a password check to make response times similar. Registration does reveal whether an email is already in use. |
+| SQL injection | The app uses SQLAlchemy queries with bound values. The LLM can't write or run SQL. |
+| XSS | React escapes displayed text by default, and scripts can't read the session cookie. |
+| CSRF | `SameSite=Lax` keeps browsers from sending the session cookie with cross-site POST, PUT or DELETE requests. The API only allows cross-origin browser access from approved sites. |
+| Unsafe tools or too much agent access | Tool inputs are validated. The server sets the user and date, and the tools can't change the database. |
+| Exposed API keys | LLM keys stay on the backend. `.env` is ignored by Git, and CI is set up to scan for secrets. |
+
+The app doesn't accept file uploads. Scraped menu text is still treated as untrusted.
+
+### Prompt injection
+
+An attacker could put instructions in their request, and UMD's menu data could contain harmful text. For example, an attack might try to make the LLM ignore an allergy, change the nutrition targets or look up another user's favorites.
+
+We use several protections:
+
+1. **Prompt rules:** the system prompt says to ignore instructions in menu data and any attempt to change the rules through a user request. The request is placed inside `<user_request>` tags, and its angle brackets are escaped so it can't close them early. These rules can still fail, so they aren't our only protection.
+2. **Limited access:** the LLM can't choose the user or date, run SQL or change the database.
+3. **Independent verification:** the verifier uses the restrictions and targets saved in the database. A prompt can't change them. Even if the LLM follows an attack, its plan still has to pass these checks to be marked `verified`.
+
+A plan that fails may still be shown as `best_effort`, so it **could contain a restricted allergen**. The app labels it as unverified and lists the problems.
+
+> **Attack demonstration: Not run yet.** We still need to record a real attack, what it did before our protection, and what happened afterward.
+
+<!-- TODO (security): add the exact attack input, model and test setup, plus the real results before
+     and after the protection. If the attack fails in the unprotected version, say so and try others. -->
 
 ## Limitations
 
+**Where does your system fail?**
+
+**Food and allergy data**
+
+- **We depend on UMD's data.** If both the label and menu icons miss an allergen, our verifier will miss it too. It doesn't check the ingredient list or account for cross-contact in the kitchen.
+- **Unusual allergen wording can be missed.** The scraper only recognizes allergens it has been programmed to find.
+- **Some safe food may be rejected.** Labels may include "may contain" warnings, and food with missing information is excluded for many restrictions. Vegan and vegetarian checks rely on UMD's tags.
+- **Halal checks aren't a certification.** Vegan or vegetarian food can pass without a halal tag if no pork or alcohol is listed.
+- **Our limits for bad nutrition data are estimates.** We chose 1,500 kcal and 90 g of protein after looking at one day of data. They could reject a real item or miss an incorrect label.
+- **Saved menus can be out of date.** The scraper has to be run manually, only four dates are included, and changes to UMD's website could break it.
+
+**Planning**
+
+- **Allergies must be saved in the user's profile.** If someone only types "I'm allergic to peanuts" in a request, the LLM may follow it, but **the verifier won't check it**.
+- **Preferences aren't verified.** A plan can be marked `verified` even if it ignores a request such as "South Campus for lunch" or includes food the user dislikes.
+- **Unset targets aren't checked.** For example, a plan with no calorie target could have too few or too many calories.
+- **Verified meals may not be appealing or balanced.** The rules don't judge taste or overall nutrition quality.
+- **Some targets may be impossible to meet.** Whole servings, strict limits and multiple restrictions may leave no valid plan, especially for one meal.
+- **Planning can be slow or fail.** Each plan takes several LLM calls and depends on an outside service. Progress isn't shown step by step, and results can vary between runs.
+
+**Security and testing**
+
+- **There are no rate limits.** Someone could make repeated login attempts or use up the LLM quota with too many plan requests.
+- **Logging out doesn't cancel copied sessions.** It clears the browser's cookie, but a stolen session token works until it expires. Email verification and password reset aren't available.
+- **The local database isn't ready for public use.** Docker Compose has a default database password and may make the database port available to other devices on the network. Change both before deploying.
+- **We haven't measured real-model performance or prompt-injection resistance.** The evaluation and attack demonstration are still pending.
+- **Testing has gaps.** There are no full browser or load tests, and frontend tests only cover login and plan results.
+
 ## Future Work
-```
 
-**Limitations** is the section that matters most for an AI project, and it is the one most teams write badly. Answer directly:
-
-> Where does your system fail?
-
-Name the inputs that break it, the cases your evaluation does not cover, and the failure modes you know about and did not fix. An honest limitations section raises your grade. A limitations section that says "the system works well in all tested scenarios" lowers it.
-
----
-
-## 10. AI Usage Policy
-
-**You are expected to use AI coding and development tools on this project.** That is the subject of the course. Using Claude Code, Copilot, Cursor, or anything comparable is encouraged.
-
-However:
-
-> You are responsible for all code you submit and must be able to explain how your system works.
-
-Submit an `AI-USAGE.md` documenting:
-
-- which AI tools you used
-- how you used them
-- where AI-generated code was incorporated
-- how you verified AI-generated code before merging it
-- **significant AI failures you encountered** — bugs it introduced, confident wrong answers, code that passed review and broke later
-
-That last item is graded, and graded generously. It is the point of the course.
-
----
-
-## 11. Final Deliverables
-
-Due **Tuesday, December 1, 2026**:
-
-- [ ] GitLab repository (instructor and TAs have access)
-- [ ] Deployed, reachable application (with a test account if login is required)
-- [ ] Docker configuration — `docker compose up` works from a clean clone
-- [ ] README following the §9 structure
-- [ ] Architecture diagram
-- [ ] Automated tests, running in CI
-- [ ] AI evaluation with reported results
-- [ ] Security analysis, including a demonstrated prompt injection attack and mitigation
-- [ ] `AI-USAGE.md`
-- [ ] Final report
-- [ ] Presentation / demo materials
-- [ ] Individual contribution statement from each team member
-
----
-
-## 12. Final Presentation and Demo
-
-**10–15 minutes per team**, structured:
-
-| Time | Section | Content |
-| --- | --- | --- |
-| 2 min | **Problem** | What problem are you solving, and for whom? |
-| 2 min | **Architecture** | How does the system work? |
-| 5 min | **Live demo** | An actual workflow, running against your deployment |
-| 2 min | **AI** | Your AI/agent architecture and tools |
-| 2 min | **Evaluation & security** | How you tested it, your metric and result, and what happens when the AI fails |
-
-Followed by questions from the instructor and the class.
-
-The live demo is the centerpiece — this is a demo, not a slide deck. **Show your system failing safely at least once**: trigger your reliability mechanism, or run your prompt injection attack against your mitigation. A demo that only shows the happy path tells us nothing about your engineering.
-
-Record a backup video. Live demos break.
-
----
-
-## 13. Grading Rubric
-
-| Category | Points |
-| ------------------------------------ | ------: |
-| Functionality & completeness         |      20 |
-| Software architecture                |      15 |
-| AI/agent integration                 |      15 |
-| AI reliability & evaluation          |      10 |
-| Testing                              |      10 |
-| Security                             |      10 |
-| Code quality & engineering practices |      10 |
-| Deployment & DevOps                  |       5 |
-| Documentation                        |       5 |
-| **Total**                            | **100** |
-
-Missed or unsatisfactory milestones (§4): **−5 points each.**
-
-Two consequences of this rubric, stated plainly:
-
-> A technically ambitious idea that does not work reliably will not receive a high score simply because the idea is ambitious.
-
-> A smaller project with excellent engineering, testing, evaluation, and reliability can outperform a much larger project that is incomplete.
-
-Choose your scope accordingly.
-
----
-
-## 14. What Makes a Project Ambitious?
-
-Use these five dimensions when you are deciding whether your idea is big enough — and when the instructor is deciding whether to approve it:
-
-**Scale** — Does the system have multiple meaningful components?
-
-**Intelligence** — Does the AI perform reasoning, retrieval, planning, or tool use?
-
-**Engineering** — Is there a real backend, database, API, test suite, and deployment?
-
-**Reliability** — Does the system detect and handle AI errors?
-
-**Evaluation** — Can you demonstrate objectively that it works?
-
-> You do not need to maximize every dimension. Your project should be substantial in several of them.
-
-A project that scores low on *all five* will not be approved. A project that scores very high on reliability and evaluation but is modest in scale is a perfectly good CMSC389A project.
-
----
-
-## 15. FAQ
-
-**Can I work alone?**
-Not by default. Talk to the instructor first.
-
-**Can we be a team of 3?**
-Yes, if your project is large and challenging enough to justify it, and the instructor approves it at the proposal stage. Your scope expectations go up accordingly.
-
-**Can we use a stack other than React/FastAPI/PostgreSQL?**
-Propose it in §7.11 with a justification. Reasonable alternatives are usually approved. Decide before October 2, not in November.
-
-**Can we use a framework like LangChain, LlamaIndex, or an MCP server?**
-Yes. You still have to explain what it is doing and remain responsible for the behavior of your system.
-
-**Which LLM provider should we use?**
-Use the LLM API key we provided or any other LLM provided you have access to. Budget for API costs, cache aggressively during development, and never commit your keys. If cost is a problem, raise it early rather than quietly scaling down your evaluation.
-
-**Does a vector database count as our database requirement?**
-No. You need a relational database (§6.3). A vector store is in addition to it, not instead of it.
-
-**Our evaluation numbers came out bad. Should we hide that?**
-No. Report them, explain why, and describe what you would change. Honest negative results score well. Fabricated or unexamined positive results score very badly — and are easy to spot at the demo.
-
-**How much should we build ourselves versus generate with AI?**
-Generate as much as you want. Understand all of it. See §10.
-
-**Something is going wrong and we are behind.**
-Tell the instructor at the next milestone, not on December 1. Milestones exist precisely so that a struggling project can be rescoped while there is still time.
+- Scrape menus automatically each day and alert us if UMD's page format changes.
+- Detect allergies mentioned in a request and ask the user to add them to their profile.
+- Let users set rules the verifier can check, such as a dining hall for each meal or foods to avoid.
+- Swap one item in a plan, then verify the updated plan.
+- Show progress while a plan is being created.
+- Answer questions about a user's meal history.
+- Add rate limits, session cancellation, email verification and password reset.
+- Review the nutrition limits using more menu dates.
+- Add full browser tests and regularly check that the scraper still works with UMD's website.
