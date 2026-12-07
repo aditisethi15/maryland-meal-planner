@@ -344,8 +344,24 @@ The app is hosted on [Render](https://render.com/). FastAPI serves the API and t
 - **Everyone with the test login shares one account,** so its saved plans, meal logs and favorites may change.
 
 <!-- TODO (deployment): add the Render setup (services, build and start commands, where Postgres
-     runs and whether it's reachable from outside Render, where secrets are stored), whether the
-     daily scraper runs, and how to redeploy. -->
+     runs and whether it's reachable from outside Render, where secrets are stored) and how to
+     redeploy. -->
+
+### Keep the live menus up to date
+
+Render's free plan doesn't include scheduled jobs, so a scheduled GitLab pipeline refreshes the live menus at no cost. The `scrape-menus` job in `.gitlab-ci.yml` runs `python -m app.scraper.daily --once` against the Render database. It loads today's menu and the next two days' menus, using the same protections as the [daily scraper](#keep-menus-up-to-date). The live database must accept connections from outside Render for this to work.
+
+**One-time setup** (needs Maintainer access to the GitLab project and the Render dashboard):
+
+1. In Render, open the database and copy its **External Database URL**.
+2. In GitLab, go to **Settings > CI/CD > Variables** and add `RENDER_DATABASE_URL` with that value. Turn on **Mask variable**. The URL contains the database password, so never commit it.
+3. Go to **Build > Pipeline schedules** and create a schedule for `main`. For example, use `0 6 * * *` with the `America/New_York` time zone for 6:00 a.m. every day.
+4. Click **Run** (the play button) next to the schedule to test it. The job takes a few minutes. It's marked as failed if any day couldn't be downloaded or loaded.
+
+Scheduled pipelines only run `scrape-menus`. Lint, tests, builds and security scans are skipped. If `RENDER_DATABASE_URL` isn't set, the job doesn't run.
+
+<!-- TODO (deployment): confirm that the schedule is set up and the first run succeeded, then
+     update the "only has menus for" note above. -->
 
 ### Production settings
 
@@ -354,7 +370,7 @@ The Docker Compose setup is for local development. Any public deployment needs t
 - Use HTTPS, with `ENVIRONMENT=production` and `COOKIE_SECURE=true`.
 - Have a random `SECRET_KEY`, a strong database password and a `DEMO_PASSWORD` chosen for that deployment.
 - Keep API keys and other secrets out of the repository.
-- Keep PostgreSQL off the public internet.
+- Keep PostgreSQL off the public internet where possible. The scheduled menu job needs outside access to the live database. If the database host supports it, allow only the GitLab runner's address.
 - Serve a production build of the frontend and route `/api` to the backend. The current frontend container runs Vite's development server.
 - Allow enough time for plan requests, which make several LLM calls.
 
@@ -484,7 +500,7 @@ A plan that fails may still be shown as `best_effort`, so it **could contain a r
 - **Some safe food may be rejected.** Labels may include "may contain" warnings, and food with missing information is excluded for many restrictions. Vegan and vegetarian checks rely on UMD's tags.
 - **Halal checks aren't a certification.** Vegan or vegetarian food can pass without a halal tag if no pork or alcohol is listed.
 - **Our limits for bad nutrition data are estimates.** We chose 1,500 kcal and 90 g of protein after looking at one day of data. They could reject a real item or miss an incorrect label.
-- **Menus depend on the daily scraper.** Without it running, only the four saved dates are available. Changes to UMD's website could break the scraper. It keeps the existing menu when a download looks empty or incomplete, but it only reports problems in its logs and doesn't send alerts.
+- **Menus depend on the daily scraper.** Without it running, only the four saved dates are available. On the live app, menus stay current only while the scheduled GitLab pipeline is set up and succeeding. Changes to UMD's website could break the scraper. It keeps the existing menu when a download looks empty or incomplete, but it only reports problems in its logs and doesn't send alerts.
 - **Smaller menu changes may not be caught.** The scraper only rejects downloads with fewer than half the entries already saved for that day. A download with some missing items can still replace a complete menu.
 - **Saved files can replace newer menus.** On startup, the backend reloads the repository's JSON menus. If one has the same date as a menu loaded by the daily scraper, the older file replaces it.
 

@@ -8,10 +8,16 @@ stages:
   - test
   - build
   - secret-detection
+  - scrape
 
 # One pipeline per merge request, plus one on main after merging.
+# Scheduled pipelines (CI/CD > Schedules) only refresh the live menus; checks and scans are skipped.
 workflow:
   rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      variables:
+        SAST_DISABLED: "true"
+        SECRET_DETECTION_DISABLED: "true"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
@@ -23,7 +29,15 @@ include:
   - template: Security/SAST.gitlab-ci.yml
   - template: Security/Secret-Detection.gitlab-ci.yml
 
+# Lint, test and build jobs don't run in the scheduled menu pipeline.
+.not-scheduled:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - when: on_success
+
 .backend:
+  extends: .not-scheduled
   image: python:3.12-slim
   cache:
     key:
@@ -34,6 +48,7 @@ include:
     - pip install --quiet -r requirements-dev.txt
 
 .frontend:
+  extends: .not-scheduled
   image: node:20
   cache:
     key:
@@ -46,6 +61,7 @@ include:
 # ── Lint ──────────────────────────────────────────────────────────────────────
 
 backend-lint:
+  extends: .not-scheduled
   stage: lint
   image: python:3.12-slim
   script:
@@ -98,3 +114,28 @@ sast:
 
 secret_detection:
   stage: secret-detection
+
+# ── Live menus (scheduled) ────────────────────────────────────────────────────
+# Loads today's and the next SCRAPE_DAYS_AHEAD days' menus into the deployed database.
+# Setup: add RENDER_DATABASE_URL (Render's "External Database URL") as a masked CI/CD
+# variable, then create a daily schedule on main under Build > Pipeline schedules.
+
+scrape-menus:
+  stage: scrape
+  image: python:3.12-slim
+  timeout: 30m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $RENDER_DATABASE_URL
+  variables:
+    SCRAPE_DAYS_AHEAD: "2"
+  cache:
+    key:
+      files: [backend/requirements.txt]
+    paths: [.cache/pip]
+  script:
+    - cd backend
+    - pip install --quiet -r requirements.txt
+    # Render gives a postgresql:// URL; SQLAlchemy needs the psycopg driver named in it.
+    - export DATABASE_URL="$(printf '%s' "$RENDER_DATABASE_URL" | sed -E 's#^postgres(ql)?://#postgresql+psycopg://#')"
+    # Exits with an error if any day fails, so the pipeline shows as failed.
+    - python -m app.scraper.daily --once
