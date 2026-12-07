@@ -330,13 +330,26 @@ Full request and response details are in the API docs.
 
 ## Deployment
 
-> **Status: In progress.** The public URL, hosting details and test login will be added once deployment is finished.
+**Live app:** https://maryland-meal-planner.onrender.com/
 
-<!-- TODO (deployment): replace the status note with the public URL, test account, host, how the UI
-     is served and /api is routed, where Postgres runs, HTTPS, where secrets are stored and how to
-     redeploy. Update docs/architecture.md and Limitations too. -->
+**Test account:** `demo@terpmail.umd.edu` / `test123`
 
-The current Docker Compose setup is for local development. A public deployment needs to:
+The app is hosted on [Render](https://render.com/). FastAPI serves the API and the built frontend from the same address, over HTTPS.
+
+**Things to know when testing:**
+
+- **The first load can take over a minute** if the site hasn't been used recently. The hosting plan pauses inactive apps, and the first request starts the app again.
+- **Plan requests run in the background.** Creating a plan returns right away with a `running` status. In our test on December 6, a verified lunch plan was ready about 40 seconds later.
+- **The live app currently only has menus for October 27, November 30, December 1 and December 2.** Choose one of those dates.
+- **Everyone with the test login shares one account,** so its saved plans, meal logs and favorites may change.
+
+<!-- TODO (deployment): add the Render setup (services, build and start commands, where Postgres
+     runs and whether it's reachable from outside Render, where secrets are stored), whether the
+     daily scraper runs, and how to redeploy. -->
+
+### Production settings
+
+The Docker Compose setup is for local development. Any public deployment needs to:
 
 - Use HTTPS, with `ENVIRONMENT=production` and `COOKIE_SECURE=true`.
 - Have a random `SECRET_KEY`, a strong database password and a `DEMO_PASSWORD` chosen for that deployment.
