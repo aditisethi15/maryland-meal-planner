@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_SECRET_KEY = "dev-only-insecure-secret-key-change-me-in-production"
@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     # How many times the agent may submit a plan before we give up and show the closest one.
     plan_max_submissions: int = 3
     plan_max_turns: int = 10
+
+    # Daily menu scraping (python -m app.scraper.daily). Times are in the dining halls' time zone.
+    scrape_time: str = "06:00"
+    scrape_timezone: str = "America/New_York"
+    scrape_days_ahead: int = Field(2, ge=0, le=7)
+    scrape_retry_minutes: int = Field(60, ge=1)
+    scrape_max_retries: int = Field(3, ge=0)
 
     cors_origins: str = "http://localhost:5173"
 

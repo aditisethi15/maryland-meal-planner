@@ -22,7 +22,7 @@ Users can:
 - Create an account, log in and log out.
 - Set calorie, protein, carb and fat targets.
 - Save allergens and dietary restrictions, including vegan, vegetarian, halal, no pork and no alcohol.
-- Browse saved menus by date, dining hall and meal, with nutrition and allergen information, and filter them by dietary tag.
+- Browse menus by date, dining hall and meal, with nutrition and allergen information, and filter them by dietary tag.
 - Request a full-day or single-meal plan and describe their preferences in plain English.
 - See whether a plan passed every check, what problems remain, and which earlier attempts were rejected and why.
 - View past plans.
@@ -62,15 +62,20 @@ If component A sends messages to component B, the arrow goes from A to B. Respon
 
 Menu data (loaded separately from user requests):
 
-    Scraper -----> nutrition.umd.edu
-       |
-       v
-    JSON snapshots <----- Seed script -----> PostgreSQL
+    Daily scraper job -----> nutrition.umd.edu        (optional, once a day)
+           |
+           v
+       PostgreSQL
+
+    Seed script -----> JSON snapshots                 (saved menus, read at startup)
+           |
+           v
+       PostgreSQL
 ```
 
 The browser only talks to our API, never directly to an LLM. FastAPI handles login, application logic and saving data. Before each planning run, it loads the user's targets and restrictions, plus the relevant menu. The verifier checks plans against that data.
 
-UMD's website isn't contacted during user requests. Someone runs the scraper to save a day's menu as a JSON file, and the seed script loads the saved files into PostgreSQL when the backend starts. All application state is stored in PostgreSQL.
+UMD's website isn't contacted during user requests. When the optional daily scraper job is running, it loads today's menu and the next two days' menus into PostgreSQL each morning. The repository also includes saved menus as JSON files, which the seed script loads when the backend starts. All application state is stored in PostgreSQL.
 
 See [docs/architecture.md](docs/architecture.md) for more about the components, data flow, authentication and external services.
 
@@ -237,6 +242,8 @@ These are the main settings. [.env.example](.env.example) lists them all.
 | `DEMO_PASSWORD` | Password for the demo account. It's applied each time the backend starts. |
 | `CORS_ORIGINS` | Websites allowed to call the API directly from a browser |
 | `PLAN_MAX_SUBMISSIONS`, `PLAN_MAX_TURNS`, `LLM_TIMEOUT` | Agent limits and, for NRP, the response timeout |
+| `SCRAPE_TIME`, `SCRAPE_TIMEZONE`, `SCRAPE_DAYS_AHEAD` | When the optional daily scraper runs and how many days ahead it loads |
+| `SCRAPE_RETRY_MINUTES`, `SCRAPE_MAX_RETRIES` | How the daily scraper retries days that failed or looked incomplete |
 | `DB_PORT`, `BACKEND_PORT`, `FRONTEND_PORT` | Ports used on your computer |
 
 ## Running Locally
@@ -257,7 +264,7 @@ This starts PostgreSQL, the backend and the frontend. The backend automatically 
 
 **Demo login:** `demo@terpmail.umd.edu` / `terrapin-demo` (unless you changed `DEMO_PASSWORD`)
 
-The repository includes menus for **October 27, November 30, December 1 and December 2, 2026**. Choose one of these dates to create a plan.
+The repository includes menus for **October 27, November 30, December 1 and December 2, 2026**. To get current menus, start the [daily scraper](#keep-menus-up-to-date).
 
 **If something doesn't work:**
 
@@ -265,9 +272,33 @@ The repository includes menus for **October 27, November 30, December 1 and Dece
 - **Plans return a 503 error:** add the API key for your chosen provider, then run `docker compose up -d --force-recreate backend`.
 - **You want to start over:** `docker compose down` stops the app and keeps its data. `docker compose down -v` also **permanently deletes the local database**.
 
-### Add another menu date
+### Keep menus up to date
 
-With the app running, replace the example date and run:
+The daily scraper job is a separate service, so `docker compose up` doesn't contact UMD's website by default. To start it:
+
+```bash
+docker compose --profile scraper up -d
+```
+
+**What it does:**
+
+- **On startup:** loads any day from today through `SCRAPE_DAYS_AHEAD` days ahead (default 2) that has no menu yet.
+- **Every morning:** at `SCRAPE_TIME` (default 6:00 a.m. Maryland time), downloads those days again and loads them into the database.
+- **Protects saved menus:** if a download fails, returns no menu, or has fewer than half the menu entries already saved for that day, it keeps the existing menu and retries later. By default, it retries every 60 minutes, up to 3 times before the next daily run.
+
+To see what it did, run `docker compose logs scraper`.
+
+To refresh menus once without the service, run this while the app is running:
+
+```bash
+docker compose exec backend python -m app.scraper.daily --once
+```
+
+Each day takes a few minutes, because the scraper downloads hundreds of nutrition labels.
+
+### Add a saved menu to the repository
+
+Menus loaded by the daily scraper are only stored in the database. To add a JSON menu file to the repository, replace the example date and run this while the app is running:
 
 ```bash
 docker compose exec backend python -m app.scraper 2026-12-03
@@ -316,7 +347,7 @@ The current Docker Compose setup is for local development. A public deployment n
 
 ## Testing
 
-There are **66 backend tests** and **5 frontend tests**. They use scripted LLM responses, so they don't need an API key or make paid API calls. They test how our code handles AI responses, not how well a real LLM plans meals. That's what the [evaluation](#evaluation) is for.
+There are **74 backend tests** and **5 frontend tests**. They use scripted LLM responses, so they don't need an API key or make paid API calls. They test how our code handles AI responses, not how well a real LLM plans meals. That's what the [evaluation](#evaluation) is for.
 
 ### What kinds of failures are caught by your tests?
 
@@ -326,6 +357,7 @@ There are **66 backend tests** and **5 frontend tests**. They use scripted LLM r
 | `test_planner.py` (6) | AI behavior with scripted responses | Errors in retries, submission limits, choosing the closest plan, or handling bad formats, refusals and missing submissions. Also catches requests that could break out of their `<user_request>` tags. |
 | `test_nrp.py` (9) | LLM client | Errors translating messages and tool calls for NRP, or handling malformed arguments, refusals and service errors |
 | `test_scraper.py` (4) | Unit | Errors reading saved UMD pages, including treating unknown allergens as "none" |
+| `test_daily.py` (8) | Unit and database | Wrong daily run times, including when daylight saving time ends; empty, partial or failed downloads replacing a saved menu; and startup downloading days that already have a menu |
 | `test_api.py` (5) | API and database | Errors reading menus, validating profiles, or creating, retrying and saving plans |
 | `test_auth.py` (22) | Unit, API and database | Unprotected routes; forged, expired or unsigned sessions; password-hashing, registration and login errors; and different login errors that reveal whether an account exists |
 | `test_logs.py` (6) | API and database | Tracking and favorites errors, logging a plan twice, and access to another user's data, including through the agent's favorites tool |
@@ -439,7 +471,9 @@ A plan that fails may still be shown as `best_effort`, so it **could contain a r
 - **Some safe food may be rejected.** Labels may include "may contain" warnings, and food with missing information is excluded for many restrictions. Vegan and vegetarian checks rely on UMD's tags.
 - **Halal checks aren't a certification.** Vegan or vegetarian food can pass without a halal tag if no pork or alcohol is listed.
 - **Our limits for bad nutrition data are estimates.** We chose 1,500 kcal and 90 g of protein after looking at one day of data. They could reject a real item or miss an incorrect label.
-- **Saved menus can be out of date.** The scraper has to be run manually, only four dates are included, and changes to UMD's website could break it.
+- **Menus depend on the daily scraper.** Without it running, only the four saved dates are available. Changes to UMD's website could break the scraper. It keeps the existing menu when a download looks empty or incomplete, but it only reports problems in its logs and doesn't send alerts.
+- **Smaller menu changes may not be caught.** The scraper only rejects downloads with fewer than half the entries already saved for that day. A download with some missing items can still replace a complete menu.
+- **Saved files can replace newer menus.** On startup, the backend reloads the repository's JSON menus. If one has the same date as a menu loaded by the daily scraper, the older file replaces it.
 
 **Planning**
 
@@ -460,7 +494,7 @@ A plan that fails may still be shown as `best_effort`, so it **could contain a r
 
 ## Future Work
 
-- Scrape menus automatically each day and alert us if UMD's page format changes.
+- Send an alert when a daily scrape fails or UMD's page format changes.
 - Detect allergies mentioned in a request and ask the user to add them to their profile.
 - Let users set rules the verifier can check, such as a dining hall for each meal or foods to avoid.
 - Swap one item in a plan, then verify the updated plan.

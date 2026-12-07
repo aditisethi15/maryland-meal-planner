@@ -26,6 +26,22 @@ services:
       db:
         condition: service_healthy
 
+  # Daily menu refresh. Off by default so `docker compose up` doesn't hit UMD's site;
+  # start it with: docker compose --profile scraper up -d
+  scraper:
+    build: ./backend
+    profiles: ["scraper"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mealplanner}:${POSTGRES_PASSWORD:-mealplanner}@db:5432/${POSTGRES_DB:-mealplanner}
+    command: ["python", "-m", "app.scraper.daily"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+
   frontend:
     build: ./frontend
     environment:
