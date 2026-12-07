@@ -121,7 +121,7 @@ Indexes support menu searches by date, hall and meal, as well as each user's pla
 |---|---|---|
 | NRP gateway | Default LLM provider, using an OpenAI-compatible API | While creating a plan |
 | Anthropic API | Optional LLM provider (`LLM_PROVIDER=anthropic`) | While creating a plan |
-| `nutrition.umd.edu` | Source of menus and nutrition labels | Once a day while the daily scraper job is running, or when someone runs the scraper. It's never used during user requests. |
+| `nutrition.umd.edu` | Source of menus and nutrition labels | Once a day while the daily scraper job or the scheduled GitLab pipeline is running, or when someone runs the scraper. It's never used during user requests. |
 
 LLM API keys stay on the backend and are never sent to the browser.
 
@@ -138,6 +138,8 @@ LLM API keys stay on the backend and are never sent to the browser.
 
 Plan requests in production run in the background: `POST /api/plans` returns `202` with a `running` status, and the app checks `GET /api/plans/{plan_id}` until the plan finishes.
 
-<!-- TODO (deployment owner): add where Postgres runs, where secrets are stored, whether the daily
-     scraper runs, and how to redeploy. Update "Data flow" and the diagrams once the code for
+**Live menus:** Render's free plan has no scheduled jobs, so a scheduled GitLab pipeline runs the daily scraper instead. The `scrape-menus` job in `.gitlab-ci.yml` runs `python -m app.scraper.daily --once` on a GitLab runner. It connects to the Render database through the `RENDER_DATABASE_URL` CI/CD variable. Scheduled pipelines skip all other jobs. Setup steps are in the README.
+
+<!-- TODO (deployment owner): add where Postgres runs, where secrets are stored, whether the menu
+     schedule is set up, and how to redeploy. Update "Data flow" and the diagrams once the code for
      background plans and serving the frontend is merged. -->
