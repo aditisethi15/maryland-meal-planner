@@ -38,7 +38,20 @@ function formatElapsed(seconds: number) {
   return m ? `${m}:${String(s).padStart(2, "0")}` : `${s}s`;
 }
 
-export function PlanProgress({ plan }: { plan: Plan }) {
+interface Props {
+  plan: Pick<Plan, "created_at" | "progress">;
+  /** Overrides for other agents that report the same progress stages (group meals). */
+  title?: string;
+  steps?: string[];
+  note?: string;
+}
+
+export function PlanProgress({
+  plan,
+  title = "Building your plan",
+  steps = STEPS,
+  note = "This usually takes 1–4 minutes. You can leave this page; the plan will show up under History when it's ready.",
+}: Props) {
   const started = new Date(plan.created_at).getTime();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -54,11 +67,11 @@ export function PlanProgress({ plan }: { plan: Plan }) {
   const submissions = progress?.submissions ?? 0;
 
   return (
-    <section className="progress-card" aria-label="Building your plan">
+    <section className="progress-card" aria-label={title}>
       <div className="progress-head">
         <span className="spinner" aria-hidden="true" />
         <div>
-          <strong>Building your plan</strong>
+          <strong>{title}</strong>
           <p className="progress-message" role="status" aria-live="polite">
             {progress?.message ?? "Starting the planner"}…
           </p>
@@ -80,7 +93,7 @@ export function PlanProgress({ plan }: { plan: Plan }) {
       </div>
 
       <ol className="progress-steps">
-        {STEPS.map((label, i) => (
+        {steps.map((label, i) => (
           <li key={label} className={i < step ? "done" : i === step ? "current" : "todo"}>
             <span className="progress-dot" aria-hidden="true">
               {i < step ? "✓" : i + 1}
@@ -96,10 +109,7 @@ export function PlanProgress({ plan }: { plan: Plan }) {
         ))}
       </ol>
 
-      <p className="muted progress-note">
-        This usually takes 1–4 minutes. You can leave this page; the plan will show up under History when it's
-        ready.
-      </p>
+      <p className="muted progress-note">{note}</p>
     </section>
   );
 }

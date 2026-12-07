@@ -1141,3 +1141,229 @@ button.star.on {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ── Eat together (group meals) ───────────────────────────────────────────── */
+
+button.secondary {
+  align-self: flex-start;
+  background: var(--surface);
+  color: var(--umd-black);
+  border: 2px solid var(--umd-black);
+  border-radius: 0;
+  padding: 8px 18px;
+  font-family: var(--font-label);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+button.secondary:hover:not(:disabled) {
+  background: var(--umd-black);
+  color: #fff;
+}
+
+button.secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.link.danger {
+  align-self: flex-start;
+  color: var(--err);
+}
+
+.small {
+  font-size: 0.88rem;
+  margin: 0;
+}
+
+.members {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 14px;
+}
+
+.member-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg);
+  border-left: 4px solid var(--umd-gold);
+}
+
+.member-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.member-head label {
+  flex: 1;
+}
+
+.member-card .chips {
+  gap: 6px;
+}
+
+.member-card .chip {
+  font-size: 0.85rem;
+  padding: 4px 10px;
+}
+
+.member-card textarea {
+  min-width: 0;
+}
+
+.group-hall {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.group-hall strong {
+  color: var(--umd-red);
+}
+
+.plates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+.plate-restrictions {
+  margin: -6px 0 8px;
+  font-size: 0.88rem;
+}
+
+tfoot td {
+  font-weight: 700;
+  border-top: 2px solid var(--umd-black);
+  padding-top: 8px;
+}
+
+.group-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--umd-gold);
+  padding: 20px 24px;
+}
+
+.feed-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.feed-head h3 {
+  margin: 0;
+}
+
+.rating-average {
+  font-family: var(--font-label);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #c99a00;
+}
+
+.rating-average small {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.upload-row,
+.rating-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.upload-row input[type="file"] {
+  min-width: 0;
+  border-style: dashed;
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.gallery figure {
+  margin: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.gallery img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.gallery figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 0.88rem;
+}
+
+.ratings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.rating-name {
+  min-width: 110px;
+}
+
+.rating-row input {
+  flex: 1;
+  min-width: 160px;
+}
+
+.stars {
+  display: flex;
+}
+
+.stars button.star {
+  font-size: 1.5rem;
+  padding: 0 3px;
+}
+
+.ok-text {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.rating-badge {
+  color: #c99a00;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.restriction-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.restriction-heading {
+  font-family: var(--font-label);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}

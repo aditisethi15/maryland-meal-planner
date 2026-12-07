@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import DEV_SECRET_KEY, get_settings
-from app.routers import auth, favorites, logs, menus, plans, profile
+from app.routers import auth, favorites, groups, logs, menus, plans, profile
 
 settings = get_settings()
 if settings.environment == "production" and settings.secret_key == DEV_SECRET_KEY:
@@ -27,6 +27,7 @@ app.include_router(profile.router)
 app.include_router(plans.router)
 app.include_router(logs.router)
 app.include_router(favorites.router)
+app.include_router(groups.router)
 
 
 @app.get("/api/health")

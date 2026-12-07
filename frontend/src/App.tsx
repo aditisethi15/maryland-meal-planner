@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, AUTH_EXPIRED_EVENT, api } from "./api";
 import type { Hall, MenuDays, Profile } from "./types";
+import { GroupView } from "./views/GroupView";
 import { HistoryView } from "./views/HistoryView";
 import { LoginView } from "./views/LoginView";
 import { MenuView } from "./views/MenuView";
@@ -8,10 +9,11 @@ import { PlannerView } from "./views/PlannerView";
 import { ProfileView } from "./views/ProfileView";
 import { TrackerView } from "./views/TrackerView";
 
-type View = "plan" | "track" | "menus" | "history" | "profile";
+type View = "plan" | "group" | "track" | "menus" | "history" | "profile";
 
 const TABS: { id: View; label: string }[] = [
   { id: "plan", label: "Plan" },
+  { id: "group", label: "Together" },
   { id: "track", label: "Track" },
   { id: "menus", label: "Menus" },
   { id: "history", label: "History" },
@@ -204,6 +206,7 @@ export default function App() {
             goToProfile={() => setView("profile")}
           />
         )}
+        {days && view === "group" && <GroupView days={days} profile={profile ?? null} />}
         {view === "track" && <TrackerView refreshKey={plansVersion} />}
         {days && view === "menus" && <MenuView days={days} halls={halls} />}
         {view === "history" && <HistoryView halls={halls} refreshKey={plansVersion} />}

@@ -204,3 +204,99 @@ class FavoriteOut(BaseModel):
     calories: float | None
     protein_g: float | None
     allergens: list[str] | None
+
+
+# ── Group meals ───────────────────────────────────────────────────────────────
+
+MAX_GROUP_MEMBERS = 8
+
+
+class GroupMemberIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    restrictions: list[str] = Field(default_factory=list, max_length=20)
+    preferences: str = Field("", max_length=500)
+
+
+class GroupCreate(BaseModel):
+    date: date
+    meal: str
+    request: str = Field("", max_length=500)
+    members: list[GroupMemberIn] = Field(min_length=2, max_length=MAX_GROUP_MEMBERS)
+
+
+class GroupMemberOut(BaseModel):
+    member_id: int
+    name: str
+    restrictions: list[str]
+    preferences: str
+
+
+class GroupPlateItemOut(BaseModel):
+    rec_num: str
+    name: str
+    servings: int
+    calories: float | None
+    protein_g: float | None
+    tags: list[str] = []
+
+
+class GroupPlateOut(BaseModel):
+    member_id: int
+    items: list[GroupPlateItemOut]
+    totals: dict[str, float]
+
+
+class GroupPhotoOut(BaseModel):
+    photo_id: int
+    caption: str
+    created_at: datetime
+    url: str
+
+
+class GroupRatingIn(BaseModel):
+    stars: int = Field(ge=1, le=5)
+    comment: str = Field("", max_length=300)
+
+
+class GroupRatingOut(BaseModel):
+    member_id: int
+    stars: int
+    comment: str
+
+
+class GroupPhotoIn(BaseModel):
+    # A data: URL from the browser (it resizes the photo first). ~4 MB of base64 at most.
+    data_url: str = Field(max_length=4_000_000)
+    caption: str = Field("", max_length=200)
+
+
+class GroupOut(BaseModel):
+    group_id: int
+    meal_date: date
+    meal: str
+    request_text: str
+    status: str
+    hall_id: int | None
+    hall_name: str | None
+    summary: str | None
+    plates: list[GroupPlateOut]
+    violations: list[dict] | None
+    attempts: list[dict] | None
+    trace: list[dict] | None
+    progress: dict | None
+    created_at: datetime
+    members: list[GroupMemberOut]
+    photos: list[GroupPhotoOut]
+    ratings: list[GroupRatingOut]
+    average_rating: float | None
+
+
+class GroupListItem(BaseModel):
+    group_id: int
+    meal_date: date
+    meal: str
+    status: str
+    hall_name: str | None
+    member_names: list[str]
+    average_rating: float | None
+    created_at: datetime

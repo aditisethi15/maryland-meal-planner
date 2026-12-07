@@ -2,11 +2,13 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -14,7 +16,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from app.db import Base
 
@@ -207,4 +209,87 @@ class Favorite(Base):
     )
     item_id: Mapped[int] = mapped_column(
         ForeignKey("menu_items.item_id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class GroupMeal(Base):
+    """A meal a group of friends eats together: one hall, one plate per member.
+
+    Members are people the owner adds by name, not app accounts, so everything about
+    a group meal (plan, photos, ratings) belongs to the owner and only they can see it.
+    """
+
+    __tablename__ = "group_meals"
+    __table_args__ = (Index("ix_group_meals_user_created", "user_id", "created_at"),)
+
+    group_id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    meal_date: Mapped[date] = mapped_column(Date)
+    meal: Mapped[str] = mapped_column(String(20))
+    # A note for the whole group, e.g. "somewhere quick, we have a 1pm class".
+    request_text: Mapped[str] = mapped_column(Text, default="")
+    # "running" while the agent works, then "verified" | "best_effort" | "failed" | "error"
+    status: Mapped[str] = mapped_column(String(20))
+    hall_id: Mapped[int | None] = mapped_column(ForeignKey("dining_halls.hall_id"))
+    summary: Mapped[str | None] = mapped_column(Text)
+    # Snapshot of each member's plate: [{member_id, items: [...], totals: {...}}]
+    plates: Mapped[list | None] = mapped_column(JSONB)
+    violations: Mapped[list | None] = mapped_column(JSONB)
+    # Every submission, including rejected ones: [{attempt_no, passed, violations}]
+    attempts: Mapped[list | None] = mapped_column(JSONB)
+    trace: Mapped[list | None] = mapped_column(JSONB)
+    progress: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    members: Mapped[list["GroupMember"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", order_by="GroupMember.member_id"
+    )
+    photos: Mapped[list["GroupPhoto"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", order_by="GroupPhoto.photo_id"
+    )
+    ratings: Mapped[list["GroupRating"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+
+
+class GroupMember(Base):
+    __tablename__ = "group_members"
+
+    member_id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("group_meals.group_id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    # Restriction codes (same as dietary_restrictions.code). These are enforced by the verifier;
+    # the free-text preferences are only suggestions to the agent.
+    restrictions: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    preferences: Mapped[str] = mapped_column(Text, default="")
+
+
+class GroupPhoto(Base):
+    __tablename__ = "group_photos"
+
+    photo_id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("group_meals.group_id", ondelete="CASCADE"), index=True)
+    # Sniffed from the bytes, never taken from the client.
+    content_type: Mapped[str] = mapped_column(String(30))
+    # Stored in Postgres: the host's disk is wiped on every redeploy. Deferred so listing a
+    # group doesn't load every image.
+    data: Mapped[bytes] = deferred(mapped_column(LargeBinary))
+    caption: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class GroupRating(Base):
+    """One member's rating of the group meal."""
+
+    __tablename__ = "group_ratings"
+    __table_args__ = (CheckConstraint("stars BETWEEN 1 AND 5", name="ck_group_ratings_stars"),)
+
+    group_id: Mapped[int] = mapped_column(
+        ForeignKey("group_meals.group_id", ondelete="CASCADE"), primary_key=True
+    )
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("group_members.member_id", ondelete="CASCADE"), primary_key=True
+    )
+    stars: Mapped[int] = mapped_column(Integer)
+    comment: Mapped[str] = mapped_column(String(300), default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

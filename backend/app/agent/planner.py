@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import anthropic
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.agent.checker import CheckResult
 from app.agent.tools import TOOL_DEFINITIONS, PlanInput, PlannerTools
@@ -180,12 +180,17 @@ def run_planner(
     tool_definitions: list[dict] | None = None,
     system_prompt: str | None = None,
     on_progress: Callable[[dict], None] | None = None,
+    intro: str | None = None,
+    plan_model: type[BaseModel] = PlanInput,
 ) -> PlannerOutcome:
     """Run the agent loop. ``tool_definitions`` / ``system_prompt`` default to the production
-    ones; the evaluation overrides them to measure the agent without the check_plan tool."""
+    ones; the evaluation overrides them to measure the agent without the check_plan tool.
+    The group planner passes its own ``intro`` (first message) and ``plan_model`` (the
+    submit_plan schema), and tools whose ``check`` verifies that kind of plan."""
     tool_definitions = TOOL_DEFINITIONS if tool_definitions is None else tool_definitions
     system_prompt = SYSTEM_PROMPT if system_prompt is None else system_prompt
-    messages: list[dict] = [{"role": "user", "content": _user_intro(tools, request_text)}]
+    first = _user_intro(tools, request_text) if intro is None else intro
+    messages: list[dict] = [{"role": "user", "content": first}]
     attempts: list[Attempt] = []
     trace: list[dict] = []
     nudged = False
@@ -224,7 +229,9 @@ def run_planner(
         turn_start = len(trace)
         for block in tool_uses:
             if block.name == "submit_plan":
-                result, is_error, done = _handle_submission(block.input, tools, attempts, max_submissions)
+                result, is_error, done = _handle_submission(
+                    block.input, tools, attempts, max_submissions, plan_model
+                )
                 trace.append({
                     "tool": "submit_plan", "attempt": len(attempts),
                     "passed": result.get("accepted") is True,
@@ -263,11 +270,12 @@ def run_planner(
 
 
 def _handle_submission(
-    raw_input: dict, tools: PlannerTools, attempts: list[Attempt], max_submissions: int
+    raw_input: dict, tools: PlannerTools, attempts: list[Attempt], max_submissions: int,
+    plan_model: type[BaseModel] = PlanInput,
 ) -> tuple[dict, bool, bool]:
     """Verify a submit_plan call. Returns (tool result, is_error, stop the loop)."""
     try:
-        plan = PlanInput.model_validate(raw_input)
+        plan = plan_model.model_validate(raw_input)
     except ValidationError as exc:
         return {"accepted": False, "error": "plan does not match the schema",
                 "details": exc.errors(include_url=False)}, True, False

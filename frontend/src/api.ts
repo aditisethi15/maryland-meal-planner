@@ -1,6 +1,11 @@
 import type {
   DayProgress,
   Favorite,
+  GroupListItem,
+  GroupMeal,
+  GroupMemberDraft,
+  GroupPhoto,
+  GroupRating,
   Hall,
   LogMeal,
   MealLog,
@@ -101,4 +106,16 @@ export const api = {
   favorites: () => request<Favorite[]>("/api/favorites"),
   addFavorite: (recNum: string) => request<Favorite>(`/api/favorites/${encodeURIComponent(recNum)}`, json("PUT")),
   removeFavorite: (recNum: string) => request<void>(`/api/favorites/${encodeURIComponent(recNum)}`, json("DELETE")),
+
+  // Group meals
+  groups: () => request<GroupListItem[]>("/api/groups"),
+  group: (id: number) => request<GroupMeal>(`/api/groups/${id}`),
+  createGroup: (date: string, meal: string, requestText: string, members: GroupMemberDraft[]) =>
+    request<GroupMeal>("/api/groups", json("POST", { date, meal, request: requestText, members })),
+  deleteGroup: (id: number) => request<void>(`/api/groups/${id}`, json("DELETE")),
+  addGroupPhoto: (id: number, dataUrl: string, caption: string) =>
+    request<GroupPhoto>(`/api/groups/${id}/photos`, json("POST", { data_url: dataUrl, caption })),
+  deleteGroupPhoto: (photo: GroupPhoto) => request<void>(photo.url, json("DELETE")),
+  rateGroup: (id: number, memberId: number, stars: number, comment: string) =>
+    request<GroupRating>(`/api/groups/${id}/ratings/${memberId}`, json("PUT", { stars, comment })),
 };

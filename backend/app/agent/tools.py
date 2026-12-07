@@ -174,9 +174,10 @@ def meals_served(session: Session, plan_date: date) -> list[str]:
     return sorted(rows, key=lambda m: order.get(m, 9))
 
 
-def load_plan_context(
-    session: Session, user: User, plan_date: date, required_meals: tuple[str, ...]
-) -> PlanContext:
+def load_menu(
+    session: Session, plan_date: date, required_meals: tuple[str, ...]
+) -> tuple[dict[tuple[int, str], frozenset[str]], dict[str, ItemFacts], dict[int, str]]:
+    """(served, facts, hall names) for the given date and meals, as the checker needs them."""
     served: dict[tuple[int, str], set[str]] = {}
     facts: dict[str, ItemFacts] = {}
     entries = session.scalars(
@@ -185,8 +186,14 @@ def load_plan_context(
     for entry in entries:
         served.setdefault((entry.hall_id, entry.meal), set()).add(entry.item.rec_num)
         facts.setdefault(entry.item.rec_num, facts_for(entry.item))
-
     halls = {h.hall_id: h.name for h in session.scalars(select(DiningHall))}
+    return {k: frozenset(v) for k, v in served.items()}, facts, halls
+
+
+def load_plan_context(
+    session: Session, user: User, plan_date: date, required_meals: tuple[str, ...]
+) -> PlanContext:
+    served, facts, halls = load_menu(session, plan_date, required_meals)
     return PlanContext(
         required_meals=required_meals,
         targets=Targets(
@@ -194,7 +201,7 @@ def load_plan_context(
             carbs_g=user.carb_target, fat_g=user.fat_target,
         ),
         restrictions=frozenset(r.code for r in user.restrictions),
-        served={k: frozenset(v) for k, v in served.items()},
+        served=served,
         facts=facts,
         hall_names=halls,
     )
@@ -208,7 +215,9 @@ class PlannerTools:
         self.required_meals = required_meals
         self.context = load_plan_context(session, user, plan_date, required_meals)
 
-    def search_menu(self, args: SearchMenuInput) -> list[dict]:
+    def search_menu(self, args: SearchMenuInput, restrictions: frozenset[str] | None = None) -> list[dict]:
+        """``restrictions`` overrides the context's (the group planner searches for one member)."""
+        restrictions = self.context.restrictions if restrictions is None else restrictions
         stmt = (
             select(MenuEntry, DiningHall.name)
             .join(DiningHall, DiningHall.hall_id == MenuEntry.hall_id)
@@ -228,7 +237,7 @@ class PlannerTools:
         for entry, hall_name in self.session.execute(stmt).unique():
             facts = facts_for(entry.item)
             if args.compatible_only and (
-                restriction_problems(facts, self.context.restrictions)
+                restriction_problems(facts, restrictions)
                 or not facts.complete
                 or not facts.plausible
             ):
