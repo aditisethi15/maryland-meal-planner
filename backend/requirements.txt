@@ -10,3 +10,4 @@ anthropic>=2.3
 openai>=1.40
 PyJWT>=2.8
 bcrypt>=4.1
+tzdata>=2024.1
