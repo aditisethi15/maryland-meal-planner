@@ -34,10 +34,15 @@ If component A sends messages to component B, the arrow goes from A to B. Respon
 
 Menu data (loaded separately from user requests):
 
-    Scraper -----> nutrition.umd.edu
-       |
-       v
-    JSON snapshots <----- Seed script -----> PostgreSQL
+    Daily scraper job -----> nutrition.umd.edu        (optional, once a day)
+           |
+           v
+       PostgreSQL
+
+    Seed script -----> JSON snapshots                 (saved menus, read at startup)
+           |
+           v
+       PostgreSQL
 ```
 
 ## Components
@@ -52,7 +57,8 @@ Menu data (loaded separately from user requests):
 | LLM clients | Connect the same planner loop to NRP or Anthropic | `backend/app/agent/nrp.py`, `AnthropicLLM` in `backend/app/agent/planner.py` |
 | Tools | Query data and check draft plans | `backend/app/agent/tools.py` |
 | Verifier | Recalculates totals and applies the plan rules without using an LLM | `backend/app/agent/checker.py` |
-| Scraper and seed script | Save UMD menus as snapshots, then load them into PostgreSQL | `backend/app/scraper/`, `backend/app/seed.py` |
+| Daily scraper job | Optionally loads today's menu and upcoming menus into PostgreSQL each morning. It won't replace a saved menu with a download that looks empty or incomplete. | `backend/app/scraper/daily.py` |
+| Scraper and seed script | Save a day's menu as a JSON file and load saved files into PostgreSQL when the backend starts | `backend/app/scraper/`, `backend/app/seed.py` |
 
 ## Data flow: creating a plan
 
@@ -91,7 +97,7 @@ The agent uses tool calling and structured plan submissions. It doesn't use RAG 
 
 ## Database architecture
 
-PostgreSQL stores all application state. SQLAlchemy defines the models, and Alembic manages schema changes. The JSON snapshots are only import files for menu data.
+PostgreSQL stores all application state. SQLAlchemy defines the models, and Alembic manages schema changes. The JSON snapshots are only import files for menu data. The daily scraper job writes menus directly to the database.
 
 | Area | Tables | Main relationships |
 |---|---|---|
@@ -115,7 +121,7 @@ Indexes support menu searches by date, hall and meal, as well as each user's pla
 |---|---|---|
 | NRP gateway | Default LLM provider, using an OpenAI-compatible API | While creating a plan |
 | Anthropic API | Optional LLM provider (`LLM_PROVIDER=anthropic`) | While creating a plan |
-| `nutrition.umd.edu` | Source of menus and nutrition labels | Only when someone runs the scraper, not during user requests |
+| `nutrition.umd.edu` | Source of menus and nutrition labels | Once a day while the daily scraper job is running, or when someone runs the scraper. It's never used during user requests. |
 
 LLM API keys stay on the backend and are never sent to the browser.
 
@@ -126,6 +132,7 @@ LLM API keys stay on the backend and are never sent to the browser.
 - **`frontend`:** Vite serves the UI and forwards `/api` requests to the backend.
 - **`backend`:** applies database migrations, runs the seed script and starts FastAPI.
 - **`db`:** runs PostgreSQL 16 and stores its data in a Docker volume.
+- **`scraper`** (optional): runs the daily menu job. It only starts with `docker compose --profile scraper up`.
 
 <!-- TODO (deployment owner): add a "Production" paragraph: host, public URL, how the UI is served
      and /api is routed, where Postgres runs, HTTPS, and where secrets are stored.
